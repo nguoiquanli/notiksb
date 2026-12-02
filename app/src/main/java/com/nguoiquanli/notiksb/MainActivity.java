@@ -89,6 +89,7 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
     private LinearLayout navigation;
     private LinearLayout restartArea;
     private Boolean navigationTargetVisible;
+    private android.animation.ValueAnimator navigationHeightAnimator;
     private boolean notificationTab;
     private boolean appSettings;
     private boolean scopeActive;
@@ -460,27 +461,44 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         addTab("notik_bell", "Thông báo", true);
     }
     private void setNavigationVisible(boolean show) {
+        int fullHeight=dp(72);
         if(navigationTargetVisible==null){
             navigationTargetVisible=show;
             navigation.setVisibility(show?View.VISIBLE:View.GONE);
+            navigation.getLayoutParams().height=show?fullHeight:0;
             return;
         }
         if(navigationTargetVisible==show)return;
         navigationTargetVisible=show;
         navigation.animate().cancel();
+        if(navigationHeightAnimator!=null)navigationHeightAnimator.cancel();
+        int current=navigation.getLayoutParams().height;
+        navigationHeightAnimator=android.animation.ValueAnimator.ofInt(current,show?fullHeight:0);
+        navigationHeightAnimator.setDuration(show?280:240);
+        navigationHeightAnimator.setInterpolator(new android.view.animation.PathInterpolator(
+                show?0.2f:0.4f,0f,show?0f:1f,1f));
+        navigationHeightAnimator.addUpdateListener(value->{
+            android.view.ViewGroup.LayoutParams params=navigation.getLayoutParams();
+            params.height=(Integer)value.getAnimatedValue();
+            navigation.setLayoutParams(params);
+        });
+        navigationHeightAnimator.addListener(new android.animation.AnimatorListenerAdapter(){
+            @Override public void onAnimationEnd(android.animation.Animator animation){
+                if(!Boolean.TRUE.equals(navigationTargetVisible))navigation.setVisibility(View.GONE);
+            }
+        });
         if(show){
             if(navigation.getVisibility()!=View.VISIBLE){
-                navigation.setTranslationY(dp(72));navigation.setAlpha(0f);
+                navigation.setTranslationY(fullHeight);navigation.setAlpha(0f);
                 navigation.setVisibility(View.VISIBLE);
             }
             navigation.animate().translationY(0f).alpha(1f).setDuration(280)
                     .setInterpolator(new android.view.animation.PathInterpolator(0.2f,0f,0f,1f)).start();
         }else{
-            navigation.animate().translationY(dp(72)).alpha(0f).setDuration(240)
-                    .setInterpolator(new android.view.animation.PathInterpolator(0.4f,0f,1f,1f))
-                    .withEndAction(()->{if(Boolean.FALSE.equals(navigationTargetVisible))
-                        navigation.setVisibility(View.GONE);}).start();
+            navigation.animate().translationY(fullHeight).alpha(0f).setDuration(240)
+                    .setInterpolator(new android.view.animation.PathInterpolator(0.4f,0f,1f,1f)).start();
         }
+        navigationHeightAnimator.start();
     }
 
     private void addTab(String icon, String label, boolean notification) {
@@ -701,6 +719,7 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         return;
         }
         field("Khoảng cách hai hàng (dp)",StatusConfig.ROW_GAP,"2",true);
+        field("Khoảng cách với mép dưới (dp)",StatusConfig.BOTTOM_INSET,"2",true);
         field("Chiều cao thanh trạng thái (dp)",StatusConfig.HEIGHT,"32",true);
         field("Đệm bên trái (dp)",StatusConfig.LEFT_PADDING,"20",true);
         field("Đệm bên phải (dp)",StatusConfig.RIGHT_PADDING,"20",true);
@@ -950,7 +969,7 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         if(key.equals(StatusConfig.RIGHT))return R.drawable.notik_right;
         if(key.equals(StatusConfig.LEFT_REVERSE)||key.equals(StatusConfig.RIGHT_REVERSE))return R.drawable.notik_swap;
         if(key.equals(StatusConfig.LEFT_PADDING)||key.equals(StatusConfig.RIGHT_PADDING)
-                ||key.equals(StatusConfig.ROW_GAP))return R.drawable.notik_padding;
+                ||key.equals(StatusConfig.ROW_GAP)||key.equals(StatusConfig.BOTTOM_INSET))return R.drawable.notik_padding;
         if(key.equals(StatusConfig.HEIGHT))return R.drawable.noti_ic_height;
         if(key.startsWith("clock_")||key.equals(StatusConfig.FORMAT))return R.drawable.notik_clock;
         if(key.startsWith("date_"))return R.drawable.notik_date;
@@ -1152,7 +1171,7 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
     private boolean requiresRestart(String key) {
         return key.equals(StatusConfig.LEFT)||key.equals(StatusConfig.RIGHT)
                 ||key.equals(StatusConfig.LEFT_REVERSE)||key.equals(StatusConfig.RIGHT_REVERSE)
-                ||key.equals(StatusConfig.ROW_GAP)
+                ||key.equals(StatusConfig.ROW_GAP)||key.equals(StatusConfig.BOTTOM_INSET)
                 ||key.equals("right_battery");
     }
     private void markRestart() {
