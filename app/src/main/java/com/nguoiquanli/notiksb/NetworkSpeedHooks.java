@@ -144,7 +144,7 @@ final class NetworkSpeedHooks {
             if(shownRequested==visible)return;
             shownRequested=visible;animate().cancel();
             if(visible){setVisibility(VISIBLE);animate().alpha(1f).setDuration(100).start();}
-            else animate().alpha(0f).setDuration(120).withEndAction(()->{
+            else animate().alpha(0f).setDuration(65).withEndAction(()->{
                 if(!shownRequested)setVisibility(INVISIBLE);
             }).start();
         }
@@ -153,8 +153,8 @@ final class NetworkSpeedHooks {
             TextView nativeClock=clock(bar);
             View nativeIcons=iconOwner(bar);
             // Samsung may hide native children while keeping PhoneStatusBarView visible.
-            return nativeClock==null || nativeIcons==null
-                    || nativeVisible(nativeClock) || nativeVisible(nativeIcons);
+            return nativeIcons!=null?nativeVisible(nativeIcons)
+                    :nativeClock==null || nativeVisible(nativeClock);
         }
         private boolean nativeVisible(View view){
             for(View current=view;current!=null && current!=bar;
