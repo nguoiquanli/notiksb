@@ -673,7 +673,7 @@ final class StatusBarHooks {
             visibility*=parent.getAlpha();
         }
         if(!bar.isShown() || NetworkSpeedHooks.isShadeExpanded())visibility=0f;
-        View clock=findClock(bar);
+        TextView clock=findClock(bar);
         if(clock!=null && clock.getVisibility()!=View.VISIBLE)visibility=0f;
         artwork.setAppearance(Math.round(255*visibility),clock==null?0xffffffff:clock.getCurrentTextColor());
         int[] batteryLocation=new int[2],barLocation=new int[2];
