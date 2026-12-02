@@ -237,10 +237,11 @@ final class StatusBarHooks {
         }
         final View iconGroup=icons;
         final int offset=dp(bar.getContext(),8+StatusConfig.number(config,StatusConfig.ROW_GAP,2,0,16)/2);
+        final int bottomInset=bottomInset(bar);
         final int direction=StatusConfig.bool(config,StatusConfig.LEFT_REVERSE)?-1:1;
         allowOverflow(clock,bar);allowOverflow(iconGroup,bar);
-        clock.setTranslationY(-direction*offset);
-        iconGroup.setTranslationY(direction*offset);
+        clock.setTranslationY(-direction*offset-bottomInset);
+        iconGroup.setTranslationY(direction*offset-bottomInset);
         nativeLeftOwners.put(iconGroup,new View[]{bar,clock});
         iconGroup.setAlpha(1f);
         bar.getViewTreeObserver().addOnPreDrawListener(()->{
@@ -567,8 +568,12 @@ final class StatusBarHooks {
                 positionRightChildren(bar,group,battery,row,direction);
             }
             battery.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or_,ob)->scaleBattery(bar,battery));
+            bar.getViewTreeObserver().addOnPreDrawListener(()->{
+                if(bar.isAttachedToWindow())scaleBattery(bar,battery);
+                return true;
+            });
             scaleBattery(bar,battery);
-            battery.setTranslationY(rightEnabled("right_battery",true)?direction*row:-direction*row);
+            battery.setTranslationY((rightEnabled("right_battery",true)?direction*row:-direction*row)-bottomInset(bar));
         } catch (Throwable e) {
             Log.e(TAG,"Right layout failed",e);
         }
@@ -610,6 +615,10 @@ final class StatusBarHooks {
                 return true;
             });
             if(icons instanceof ViewGroup) positionRightChildren(bar,(ViewGroup)icons,battery,row,direction);
+            bar.getViewTreeObserver().addOnPreDrawListener(()->{
+                if(bar.isAttachedToWindow())scaleBattery(bar,battery);
+                return true;
+            });
             scaleBattery(bar,battery);
         } catch(Throwable error) { Log.e(TAG,"Nested right layout failed",error); }
     }
@@ -635,6 +644,24 @@ final class StatusBarHooks {
             batteryArtworks.put(battery,artwork);
             bar.getOverlay().add(artwork);
         }
+        android.app.KeyguardManager keyguard=(android.app.KeyguardManager)bar.getContext()
+                .getSystemService(Context.KEYGUARD_SERVICE);
+        boolean locked=keyguard!=null && keyguard.isKeyguardLocked();
+        float visibility=bar.getAlpha();
+        for(View parent=battery.getParent() instanceof View?(View)battery.getParent():null;
+                parent!=null && parent!=bar;
+                parent=parent.getParent() instanceof View?(View)parent.getParent():null){
+            if(parent.getVisibility()!=View.VISIBLE){visibility=0f;break;}
+            visibility*=parent.getAlpha();
+        }
+        if(!bar.isShown() || locked)visibility=0f;
+        View clock=findClock(bar);
+        if(clock!=null && clock.getVisibility()!=View.VISIBLE)visibility=0f;
+        artwork.setAppearance(Math.round(255*visibility),clock==null?0xffffffff:clock.getCurrentTextColor());
+        if(locked){
+            if(battery.getAlpha()!=1f)battery.setAlpha(1f);
+            return;
+        }
         int[] batteryLocation=new int[2],barLocation=new int[2];
         battery.getLocationOnScreen(batteryLocation);
         bar.getLocationOnScreen(barLocation);
@@ -647,6 +674,10 @@ final class StatusBarHooks {
             artwork.setBounds(right-w,center-h/2,right,center+(h+1)/2);
         artwork.refresh();
         if(battery.getAlpha()!=0f)battery.setAlpha(0f);
+    }
+
+    private int bottomInset(View bar){
+        return dp(bar.getContext(),StatusConfig.number(config,StatusConfig.BOTTOM_INSET,2,0,12));
     }
 
     private static android.graphics.drawable.Drawable findSamsungDrawable(View bar){
@@ -721,7 +752,7 @@ final class StatusBarHooks {
             if(isBattery && gapNeeded){if(down)lower+=batteryGap;else upper+=batteryGap;}
             int x=down?lower:upper;
             float shift=x-origin-bounds[0]+(isBattery?width-nativeWidth:0);
-            float y=(down?1:-1)*direction*row;
+            float y=(down?1:-1)*direction*row-bottomInset(bar);
             if(item.getTranslationX()!=shift)item.setTranslationX(shift);
             if(item.getTranslationY()!=y)item.setTranslationY(y);
             if(down)lower+=width;else upper+=width;
