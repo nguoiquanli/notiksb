@@ -54,3 +54,4 @@ Notik SB has no internet permission and does not upload notification contents. `
 ## Credits and license
 
 Created by [nguoiquanli](https://github.com/nguoiquanli/).
+The source code for Notik SB is available under the GPL-3.0 License. 
