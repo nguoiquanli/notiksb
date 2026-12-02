@@ -10,7 +10,7 @@ Notik SB is an LSPosed module for notifications, the status bar, and progress in
 - **Dual status bar:** independently configure the left clock, date and notification icons and the right battery and indicator icons. Controls include row order, spacing, padding, icon size, date formatting, font weight, and battery icon scale.
 - **Gestures:** swipe horizontally on the status bar to adjust brightness; double tap to turn off the screen. The brightness gesture allows SystemUI to continue handling touch events.
 - **Network speed:** show upload and download speed with selectable units, layout, arrows, update interval, text size and weight. The overlay fades quickly as the notification shade opens.
-- **Progress:** display determinate download progress, active media sessions and supported Google Clock timers as a linear bar or a circle. Configure sources, colors, orientation, position, and lock-screen display. SystemUI scope draws on the status bar, lock screen and supported AOD surfaces. Without SystemUI scope, an application overlay can draw in ordinary apps; the optional Accessibility service covers the lock screen.
+- **Progress:** display determinate download progress, active media sessions and supported Google Clock timers as a linear bar or a circle. Configure sources, colors, orientation, position, and lock-screen display. Without Lsposed, an application overlay can draw in ordinary apps; the optional Accessibility service covers the lock screen.
 - **Settings:** export all settings and notification rules as JSON in a `.txt` file, or restore them through Android's file picker.
 
 ## Requirements and installation
