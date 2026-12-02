@@ -54,6 +54,7 @@ final class UiStrings {
             {"Các biểu tượng khác","Other icons"},
             {"Chiều rộng pin (dp)","Battery width (dp)"},{"Chiều cao pin (dp)","Battery height (dp)"},
             {"Khoảng cách hai hàng (dp)","Row spacing (dp)"},
+            {"Khoảng cách với mép dưới (dp)","Spacing from bottom edge (dp)"},
             {"Chiều cao thanh trạng thái (dp)","Status bar height (dp)"},
             {"Đệm bên trái (dp)","Left padding (dp)"},{"Đệm bên phải (dp)","Right padding (dp)"},
             {"Thanh tiến trình","Progress bar"},{"Kiểu hiển thị","Display style"},
