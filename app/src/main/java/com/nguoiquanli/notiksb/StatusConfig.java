@@ -8,7 +8,7 @@ import java.util.HashMap;
 import java.util.Map;
 
 final class StatusConfig {
-    static final String BRIGHTNESS = "brightness", LEFT = "left", RIGHT = "right";
+    static final String BRIGHTNESS = "brightness", DUAL = "dual_enabled", LEFT = "left", RIGHT = "right";
     static final String LEFT_REVERSE = "left_reverse", RIGHT_REVERSE = "right_reverse";
     static final String FORMAT = "format", TEXT_SIZE = "text_size", NOTIF_COUNT = "notif_count";
     static final String ICON_SIZE = "icon_size", ICON_GAP = "icon_gap", ROW_GAP = "row_gap";
@@ -28,7 +28,11 @@ final class StatusConfig {
         } catch (Throwable error) { Log.e("NotikSB/status","Cannot read settings from provider",error); }
         return result;
     }
-    static boolean bool(Map<String,String> m, String key) { return Boolean.parseBoolean(m.getOrDefault(key, "false")); }
+    static boolean bool(Map<String,String> m, String key) {
+        if ((LEFT.equals(key)||RIGHT.equals(key)) && m.containsKey(DUAL)
+                && !Boolean.parseBoolean(m.get(DUAL))) return false;
+        return Boolean.parseBoolean(m.getOrDefault(key, "false"));
+    }
     static int number(Map<String,String> m, String key, int def, int low, int high) {
         try { return Math.max(low, Math.min(high, Integer.parseInt(m.get(key)))); }
         catch (Exception ignored) { return def; }

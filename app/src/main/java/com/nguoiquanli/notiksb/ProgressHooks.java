@@ -317,7 +317,10 @@ final class ProgressHooks {
         private int dp(int value){return (int)(value*getResources().getDisplayMetrics().density+.5f);}
         private void drawLine(Canvas canvas,float fraction,int color,int track) {
             float thick=dp(setting("progress_linear_thickness",3,1,40));
-            float offset=dp(setting("progress_linear_offset",0,-100,100));
+            float offsetDp=decimal(config,"progress_linear_offset",0f);
+            if(!Float.isFinite(offsetDp))offsetDp=0f;
+            float offset=Math.max(-100f,Math.min(100f,offsetDp))
+                    *getResources().getDisplayMetrics().density;
             boolean top="top".equals(config.getOrDefault("progress_linear_position","top"));
             float y=(top?0:barHeight-thick)+offset;
             float radius=Boolean.parseBoolean(config.getOrDefault("progress_rounded","true"))?thick/2:0;
@@ -330,11 +333,14 @@ final class ProgressHooks {
         private void drawCircle(Canvas canvas,float fraction,int color,int track) {
             float size=dp(setting("progress_circle_size",24,8,90));
             float thick=dp(setting("progress_circle_thickness",3,1,30));
-            float x=getWidth()/2f+dp(setting("progress_circle_x",0,-100,100));
-            float vertical=decimal(config,"progress_circle_y",0.5f);
-            if(!Float.isFinite(vertical))vertical=0.5f;
+            float horizontal=decimal(config,"progress_circle_x",0f);
+            if(!Float.isFinite(horizontal))horizontal=0f;
+            float x=getWidth()/2f+Math.max(-100f,Math.min(100f,horizontal))
+                    *getResources().getDisplayMetrics().density;
+            float vertical=decimal(config,"progress_circle_y",0f);
+            if(!Float.isFinite(vertical))vertical=0f;
             vertical=Math.max(-100f,Math.min(100f,vertical));
-            float y=barHeight/2f-dp(3)
+            float y=barHeight/2f-dp(3)+1.2f*getResources().getDisplayMetrics().density
                     +vertical*getResources().getDisplayMetrics().density;
             float radius=size/2f;
             RectF ring=new RectF(x-radius+thick/2,y-radius+thick/2,

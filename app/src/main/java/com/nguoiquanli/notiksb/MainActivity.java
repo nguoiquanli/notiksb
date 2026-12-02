@@ -46,6 +46,8 @@ import com.google.android.material.textfield.MaterialAutoCompleteTextView;
 import com.google.android.material.textfield.TextInputLayout;
 import android.widget.EditText;
 import android.text.InputType;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.widget.ArrayAdapter;
@@ -603,7 +605,7 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         field("Đường kính (dp)","progress_circle_size","24",true);
         field("Độ dày (dp)","progress_circle_thickness","3",true);
         field("Dịch ngang (dp)","progress_circle_x","0",true);
-        field("Dịch dọc (dp)","progress_circle_y","0.5",true);
+        field("Dịch dọc (dp)","progress_circle_y","0",true);
     }
 
     private void renderNetworkSettings() {
@@ -655,6 +657,13 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
             return;
         }
         if(statusPage==2){
+            android.content.SharedPreferences preferences=StatusConfig.prefs(this);
+            option("Bật thanh trạng thái đôi",StatusConfig.DUAL,
+                    preferences.getBoolean(StatusConfig.LEFT,false)
+                    ||preferences.getBoolean(StatusConfig.RIGHT,false));
+            if(!preferences.getBoolean(StatusConfig.DUAL,
+                    preferences.getBoolean(StatusConfig.LEFT,false)
+                    ||preferences.getBoolean(StatusConfig.RIGHT,false)))return;
             statusDestination("Bên trái","Đồng hồ, ngày và icon thông báo",9);
             statusDestination("Bên phải","Pin và các biểu tượng chỉ báo",10);
             statusDestination("Thiết lập chung","Khoảng cách, chiều cao và phần đệm",11);
@@ -964,6 +973,7 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
     private int settingsIcon(String key){
         if(statusPage==4 || statusPage==9 || statusPage==10 || statusPage==11)return 0;
         if(key.equals(StatusConfig.BRIGHTNESS))return R.drawable.notik_brightness_swipe;
+        if(key.equals(StatusConfig.DUAL))return R.drawable.notik_left;
         if(key.equals("gesture_double_tap"))return R.drawable.notik_tap_hand;
         if(key.equals(StatusConfig.LEFT))return R.drawable.notik_left;
         if(key.equals(StatusConfig.RIGHT))return R.drawable.notik_right;
@@ -1018,7 +1028,7 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
     }
     private void option(String label,String key,boolean def) {
         LinearLayout line=row();line.setGravity(Gravity.CENTER_VERTICAL);line.setPadding(dp(14),dp(7),dp(10),dp(7));
-        boolean prominent=key.equals(StatusConfig.LEFT)||key.equals(StatusConfig.RIGHT)
+        boolean prominent=key.equals(StatusConfig.DUAL)||key.equals(StatusConfig.LEFT)||key.equals(StatusConfig.RIGHT)
                 ||key.equals("progress_enabled")||key.equals("network_enabled");
         line.setBackground(shape(prominent?iconSurface:surface,24,prominent?accent:border));
         addSettingsIcon(line,key);
@@ -1027,12 +1037,17 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         MaterialSwitch toggle=new MaterialSwitch(this);toggle.setChecked(StatusConfig.prefs(this).getBoolean(key,def));
         line.addView(toggle); line.setOnClickListener(v -> toggle.setChecked(!toggle.isChecked()));
         toggle.setOnCheckedChangeListener((b,enabled) -> {
-            StatusConfig.prefs(this).edit().putBoolean(key,enabled).commit();
+            android.content.SharedPreferences prefs=StatusConfig.prefs(this);
+            android.content.SharedPreferences.Editor editor=prefs.edit().putBoolean(key,enabled);
+            if(key.equals(StatusConfig.DUAL)&&enabled
+                    &&!prefs.getBoolean(StatusConfig.LEFT,false)&&!prefs.getBoolean(StatusConfig.RIGHT,false))
+                editor.putBoolean(StatusConfig.LEFT,true).putBoolean(StatusConfig.RIGHT,true);
+            editor.commit();
             getContentResolver().notifyChange(RuleStore.CONFIG_URI,null);
             if(key.equals("progress_lockscreen") || key.equals("progress_enabled"))renderRestartPrompt();
             if (requiresRestart(key)) markRestart();
             if(key.startsWith("progress_"))ActiveListener.refreshProgressState();
-            if (key.equals(StatusConfig.LEFT)||key.equals(StatusConfig.RIGHT)
+            if (key.equals(StatusConfig.DUAL)||key.equals(StatusConfig.LEFT)||key.equals(StatusConfig.RIGHT)
                     ||key.equals("progress_enabled")||key.startsWith("progress_app_")
                     ||key.equals("progress_landscape_override")||key.equals("network_enabled")
                     ||key.equals("network_arrows"))render();
@@ -1074,6 +1089,7 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         params.bottomMargin=dp(10);content.addView(frame,params);
     }
     private void field(String label,String key,String def,boolean numeric) {
+        boolean decimalOffset=decimalOffset(key);
         LinearLayout card=column();card.setPadding(dp(14),dp(9),dp(14),dp(9));card.setBackground(shape(surface,24,border));
         TextView fieldLabel=text(label,14,secondary,false);
         int iconResource=settingsIcon(key);
@@ -1085,13 +1101,41 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         edit.setTextColor(primary);edit.setSelectAllOnFocus(true);
         edit.setBackground(shape(iconSurface,16,0));
         edit.setPadding(dp(14),dp(11),dp(14),dp(11));
-        edit.setText(StatusConfig.prefs(this).getString(key,def));
+        String current=StatusConfig.prefs(this).getString(key,def);
+        edit.setText(decimalOffset?current.replace('.',','):current);
         if(numeric)edit.setInputType(InputType.TYPE_CLASS_NUMBER
-                |(key.startsWith("progress_circle_x")||key.startsWith("progress_circle_y")
-                    ||key.equals("progress_linear_offset")
-                    ||key.equals("network_padding")||key.equals("network_line_gap")
+                |(!decimalOffset&&(key.equals("network_padding")||key.equals("network_line_gap"))
                 ?InputType.TYPE_NUMBER_FLAG_SIGNED:0)
-                |(key.equals("progress_circle_y")?InputType.TYPE_NUMBER_FLAG_DECIMAL:0));
+                |(decimalOffset?InputType.TYPE_NUMBER_FLAG_DECIMAL:0));
+        if(decimalOffset){
+            edit.setKeyListener(android.text.method.DigitsKeyListener.getInstance("0123456789,.-"));
+            edit.setRawInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
+            edit.setImeHintLocales(new android.os.LocaleList(Locale.forLanguageTag("vi-VN")));
+            edit.addTextChangedListener(new TextWatcher(){
+                private boolean changing;
+                public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+                public void onTextChanged(CharSequence s,int start,int before,int count){}
+                public void afterTextChanged(Editable value){
+                    if(changing)return;
+                    String source=value.toString().replace('.',',');
+                    StringBuilder clean=new StringBuilder();boolean comma=false;
+                    for(int i=0;i<source.length();i++){
+                        char c=source.charAt(i);
+                        if(c=='-'&&clean.length()==0)clean.append(c);
+                        else if(c==','&&!comma){clean.append(c);comma=true;}
+                        else if(c>='0'&&c<='9'&&(!comma||clean.length()-clean.indexOf(",")<=1))
+                            clean.append(c);
+                    }
+                    String normalized=clean.toString();
+                    if(!normalized.equals(value.toString())){
+                        int cursor=edit.getSelectionStart();changing=true;
+                        edit.setText(normalized);
+                        edit.setSelection(Math.max(0,Math.min(cursor,normalized.length())));
+                        changing=false;
+                    }
+                }
+            });
+        }
         Runnable save=()->saveField(key,edit.getText().toString());
         edit.setOnFocusChangeListener((v,focus) -> {if(!focus)save.run();});
         edit.setOnEditorActionListener((v,action,event) -> {
@@ -1104,6 +1148,17 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         if(numeric) {
             LinearLayout control=row();control.setGravity(Gravity.CENTER_VERTICAL);
             control.addView(edit,new LinearLayout.LayoutParams(0,-2,1));
+            if(decimalOffset){
+                TextView sign=text("±",20,accent,true);
+                sign.setGravity(Gravity.CENTER);sign.setBackground(ripple(24));
+                sign.setContentDescription(t("Đổi dấu âm hoặc dương"));
+                sign.setOnClickListener(v->{
+                    String value=edit.getText().toString();
+                    edit.setText(value.startsWith("-")?value.substring(1):"-"+value);
+                    edit.setSelection(edit.length());
+                });
+                control.addView(sign,new LinearLayout.LayoutParams(dp(48),dp(48)));
+            }
             ImageView reset=new ImageView(this);
             reset.setImageResource(getResources().getIdentifier("notik_reset","drawable",getPackageName()));
             reset.setColorFilter(accent);
@@ -1151,12 +1206,13 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(7);content.addView(card,lp);
     }
     private void saveField(String key,String text) {
-        if(key.equals("progress_circle_y"))text=text.replace(',', '.');
+        if(decimalOffset(key))text=text.replace(',', '.');
         boolean format=key.equals(StatusConfig.FORMAT) || key.equals(StatusConfig.CLOCK_CUSTOM)
                 || key.equals(StatusConfig.DATE_CUSTOM)||key.startsWith("progress_custom_color");
         if (format && text.length()>100) text=text.substring(0,100);
         if (!format) {
-            try { double number=key.equals("progress_circle_y")
+            try { if(decimalOffset(key)&&!text.matches("-?[0-9]+(\\.[0-9])?"))return;
+                double number=decimalOffset(key)
                         ?Double.parseDouble(text):Integer.parseInt(text);
                 int lower=key.startsWith("progress_circle_x")||key.startsWith("progress_circle_y")
                         ||key.equals("progress_linear_offset")
@@ -1171,8 +1227,12 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         if(key.startsWith("progress_"))ActiveListener.refreshProgressState();
         if(requiresRestart(key))markRestart();
     }
+    private static boolean decimalOffset(String key){
+        return key.equals("progress_circle_x")||key.equals("progress_circle_y")
+                ||key.equals("progress_linear_offset");
+    }
     private boolean requiresRestart(String key) {
-        return key.equals(StatusConfig.LEFT)||key.equals(StatusConfig.RIGHT)
+        return key.equals(StatusConfig.DUAL)||key.equals(StatusConfig.LEFT)||key.equals(StatusConfig.RIGHT)
                 ||key.equals(StatusConfig.LEFT_REVERSE)||key.equals(StatusConfig.RIGHT_REVERSE)
                 ||key.equals(StatusConfig.ROW_GAP)||key.equals(StatusConfig.BOTTOM_INSET)
                 ||key.equals("right_battery");
