@@ -11,6 +11,7 @@ import android.text.style.RelativeSizeSpan;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.TextView;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -135,6 +136,10 @@ final class NetworkSpeedHooks {
             TextView content=(TextView)field(view.getClass(),"mContentView").get(view);
             if(content==null)return;
             NativeSpeed speed=new NativeSpeed(view,content);views.put(view,speed);
+            view.getViewTreeObserver().addOnPreDrawListener(()->{
+                if(view.isAttachedToWindow())safe(speed::alignWithIcons);
+                return true;
+            });
             view.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
                 @Override public void onViewAttachedToWindow(View v){safe(speed::reload);}
                 @Override public void onViewDetachedFromWindow(View v){safe(speed::stop);}
@@ -148,6 +153,7 @@ final class NetworkSpeedHooks {
         private final TextView text;
         private final float originalTextPx;
         private final android.graphics.Typeface originalTypeface;
+        private final int originalPaddingEnd;
         private String styledFor;
         private long lastAt,rx,tx;
         private double down,up;
@@ -156,7 +162,50 @@ final class NetworkSpeedHooks {
             sample();render();schedule();
         });}};
         NativeSpeed(View view,TextView text){this.view=view;this.text=text;
-            originalTextPx=text.getTextSize();originalTypeface=text.getTypeface();}
+            originalTextPx=text.getTextSize();originalTypeface=text.getTypeface();
+            originalPaddingEnd=text.getPaddingEnd();}
+        void alignWithIcons(){
+            if(!StatusConfig.bool(config,"network_enabled") || view.getVisibility()!=View.VISIBLE
+                    || text.getWidth()==0 || view.getWidth()==0)return;
+            View bar=view;
+            while(bar!=null && !bar.getClass().getName().contains("PhoneStatusBarView"))
+                bar=bar.getParent() instanceof View?(View)bar.getParent():null;
+            if(bar==null)return;
+            View icons=findIconGroup(bar);
+            if(icons==null || icons.getWidth()==0 || icons.getVisibility()!=View.VISIBLE)return;
+            int[] iconXY=new int[2],textXY=new int[2];
+            icons.getLocationOnScreen(iconXY);text.getLocationOnScreen(textXY);
+            int gap=dp(StatusConfig.number(config,"network_padding",8,-8,32));
+            float textRight=textXY[0]+text.getWidth()-text.getPaddingEnd();
+            float delta=iconXY[0]-gap-textRight;
+            // Never move the native view across the camera cutout into the other half.
+            int[] barXY=new int[2];bar.getLocationOnScreen(barXY);
+            float center=barXY[0]+bar.getWidth()/2f;
+            if(textRight<center && iconXY[0]>center)return;
+            if(Math.abs(delta)>dp(120))return;
+            float target=view.getTranslationX()+delta;
+            if(Math.abs(target-view.getTranslationX())>=0.5f){
+                for(View parent=view.getParent() instanceof View?(View)view.getParent():null;
+                        parent!=null && parent!=bar;
+                        parent=parent.getParent() instanceof View?(View)parent.getParent():null)
+                    if(parent instanceof ViewGroup){((ViewGroup)parent).setClipChildren(false);
+                        ((ViewGroup)parent).setClipToPadding(false);}
+                view.setTranslationX(target);
+            }
+        }
+        View findIconGroup(View node){
+            if(!(node instanceof ViewGroup))return null;
+            for(int i=0;i<((ViewGroup)node).getChildCount();i++){
+                View child=((ViewGroup)node).getChildAt(i);
+                String id="";
+                try{id=child.getResources().getResourceEntryName(child.getId());}
+                catch(Throwable ignored){ }
+                if(id.equals("statusIcons") || id.equals("statusicons") || id.equals("status_icons")
+                        || id.equals("system_icons"))return child;
+                View nested=findIconGroup(child);if(nested!=null)return nested;
+            }
+            return null;
+        }
         void stop(){main.removeCallbacks(tick);}
         void reload(){stop();lastAt=0;styledFor=null;
             if(StatusConfig.bool(config,"network_enabled") && view.isAttachedToWindow()){
@@ -220,7 +269,7 @@ final class NetworkSpeedHooks {
                         .append(direction(symbols[1],value(down)));
             }
             String style=config.get("network_size")+":"+config.get("network_bold")+":"
-                    +config.get("network_line_gap")+":"+config.get("network_padding")+":"
+                    +config.get("network_line_gap")+":"
                     +config.get("network_marker_size");
             boolean changedStyle=!style.equals(styledFor);
             if(changedStyle){
@@ -232,8 +281,9 @@ final class NetworkSpeedHooks {
                         ?android.graphics.Typeface.DEFAULT_BOLD:originalTypeface);
                 text.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
                 text.setLineSpacing(dp(StatusConfig.number(config,"network_line_gap",0,-8,16)),1f);
-                text.setPaddingRelative(text.getPaddingStart(),text.getPaddingTop(),
-                        dp(StatusConfig.number(config,"network_padding",8,-8,32)),text.getPaddingBottom());
+                if(text.getPaddingEnd()!=originalPaddingEnd)
+                    text.setPaddingRelative(text.getPaddingStart(),text.getPaddingTop(),
+                            originalPaddingEnd,text.getPaddingBottom());
             }
             if(changedStyle || !android.text.TextUtils.equals(text.getText(),content)){
                 text.setText(content);
