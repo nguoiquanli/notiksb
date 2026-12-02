@@ -1398,8 +1398,8 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
     }
     private void addFloatingBanner(LinearLayout banner){
         android.widget.FrameLayout holder=new android.widget.FrameLayout(this);
-        final int space=dp(16),radius=dp(20);
-        holder.setPadding(space,space,space,space+dp(2));
+        final int space=dp(22),radius=dp(20);
+        holder.setPadding(space,space,space,space);
         holder.setClipChildren(false);
         holder.setLayerType(View.LAYER_TYPE_SOFTWARE,null);
         holder.setBackground(new android.graphics.drawable.Drawable(){
@@ -1408,9 +1408,9 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
             @Override public void draw(android.graphics.Canvas canvas){
                 android.graphics.Rect b=getBounds();
                 paint.setColor(surface);
-                paint.setShadowLayer(dp(11),0,dp(4),0xA6000000);
+                paint.setShadowLayer(dp(17),0,0,0xC0000000);
                 canvas.drawRoundRect(new android.graphics.RectF(b.left+space,b.top+space,
-                        b.right-space,b.bottom-space-dp(2)),radius,radius,paint);
+                        b.right-space,b.bottom-space),radius,radius,paint);
                 paint.clearShadowLayer();
             }
             @Override public void setAlpha(int alpha){paint.setAlpha(alpha);invalidateSelf();}
