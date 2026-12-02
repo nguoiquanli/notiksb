@@ -621,13 +621,15 @@ final class StatusBarHooks {
         // Transform that exact OEM view instead of placing another drawable above the bar.
         boolean sharedCompose=battery.getClass().getName().contains("Compose")
                 && battery.getWidth()>dp(bar.getContext(),64);
-        float x=width==24?1f:width/24f;
-        float y=height==14?1f:height/14f;
-        if(sharedCompose){x=1f;y=1f;}
+        // Compose owns text and attribution glyphs as well as the battery frame.
+        // Keep its aspect ratio: independent X/Y transforms distort those glyphs.
+        float w=width/24f,h=height/14f;
+        float scale=width==24?h:height==14?w:(float)Math.sqrt(w*h);
+        if(sharedCompose)scale=1f;
         battery.setPivotX(battery.getLayoutDirection()==View.LAYOUT_DIRECTION_RTL?0:battery.getWidth());
         battery.setPivotY(battery.getHeight()/2f);
-        if(battery.getScaleX()!=x)battery.setScaleX(x);
-        if(battery.getScaleY()!=y)battery.setScaleY(y);
+        if(battery.getScaleX()!=scale)battery.setScaleX(scale);
+        if(battery.getScaleY()!=scale)battery.setScaleY(scale);
         // Leave alpha and visibility to SystemUI, including keyguard and shade transitions.
     }
 
