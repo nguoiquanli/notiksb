@@ -4,6 +4,9 @@ import android.graphics.Canvas;
 import android.graphics.ColorFilter;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
+import android.graphics.Paint;
+import android.graphics.PorterDuff;
+import android.graphics.PorterDuffColorFilter;
 import android.graphics.drawable.Drawable;
 import android.os.SystemClock;
 import java.lang.reflect.Field;
@@ -17,6 +20,11 @@ final class SamsungBatteryArtwork extends Drawable {
     private final Drawable.Callback originalCallback;
     private final Drawable.Callback forwardingCallback;
     private long lastRefresh;
+    private int displayAlpha=255,displayColor=0xffffffff;
+    void setAppearance(int alpha,int color){
+        alpha=Math.max(0,Math.min(255,alpha));
+        if(displayAlpha!=alpha || displayColor!=color){displayAlpha=alpha;displayColor=color;invalidateSelf();}
+    }
 
     private SamsungBatteryArtwork(Drawable source,Field widthField,Field heightField)
             throws IllegalAccessException {
@@ -68,7 +76,7 @@ final class SamsungBatteryArtwork extends Drawable {
 
     @Override public void draw(Canvas canvas){
         Rect target=getBounds();
-        if(target.isEmpty())return;
+        if(target.isEmpty() || displayAlpha==0)return;
         synchronized(source){
             try {
                 int width=target.width(),height=target.height();
@@ -77,7 +85,10 @@ final class SamsungBatteryArtwork extends Drawable {
                 if(current.left!=0 || current.top!=0 || current.right!=width || current.bottom!=height)
                     source.setBounds(0,0,width,height);
                 widthField.setInt(source,width);heightField.setInt(source,height);
-                int checkpoint=canvas.save();
+                Paint tint=new Paint(Paint.ANTI_ALIAS_FLAG);
+                tint.setAlpha(displayAlpha);
+                tint.setColorFilter(new PorterDuffColorFilter(displayColor,PorterDuff.Mode.SRC_IN));
+                int checkpoint=canvas.saveLayer(target.left,target.top,target.right,target.bottom,tint);
                 try {
                     canvas.translate(target.left,target.top);
                     canvas.clipRect(0,0,width,height);
