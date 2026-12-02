@@ -1,0 +1,29 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <application android:label="Notik SB" android:icon="@drawable/notik_icon"
+        android:roundIcon="@drawable/notik_icon" android:allowBackup="false" android:hasCode="true"
+        android:enableOnBackInvokedCallback="true">
+        <activity android:name=".MainActivity" android:theme="@style/NotikTheme"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <service android:name=".ActiveListener"
+            android:label="Notik SB" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+            android:exported="true">
+            <intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter>
+        </service>
+        <service android:name=".ProgressAccessService"
+            android:label="Notik SB Progress" android:exported="true"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice"
+                android:resource="@xml/notik_progress_accessibility" />
+        </service>
+        <provider android:name=".RulesProvider" android:authorities="com.nguoiquanli.notiksb.rules"
+            android:exported="true" android:directBootAware="true" />
+    </application>
+</manifest>
