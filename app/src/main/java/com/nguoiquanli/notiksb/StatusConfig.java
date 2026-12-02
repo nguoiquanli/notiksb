@@ -12,6 +12,7 @@ final class StatusConfig {
     static final String LEFT_REVERSE = "left_reverse", RIGHT_REVERSE = "right_reverse";
     static final String FORMAT = "format", TEXT_SIZE = "text_size", NOTIF_COUNT = "notif_count";
     static final String ICON_SIZE = "icon_size", ICON_GAP = "icon_gap", ROW_GAP = "row_gap";
+    static final String BOTTOM_INSET = "bottom_inset";
     static final String HEIGHT = "height", RIGHT_ICONS = "right_icons";
     static final String LEFT_PADDING="left_padding", RIGHT_PADDING="right_padding";
     static final String CLOCK_MODE="clock_mode", CLOCK_12H="clock_12h", CLOCK_SECONDS="clock_seconds";
