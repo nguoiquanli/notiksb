@@ -88,6 +88,7 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
     private int notificationGeneration;
     private LinearLayout navigation;
     private LinearLayout restartArea;
+    private Boolean navigationTargetVisible;
     private boolean notificationTab;
     private boolean appSettings;
     private boolean scopeActive;
@@ -155,6 +156,8 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout floatingFooter=column();
         floatingFooter.setBackgroundColor(Color.TRANSPARENT);
+        floatingFooter.setClipChildren(false);
+        floatingFooter.setClipToPadding(false);
         android.widget.FrameLayout.LayoutParams footerParams=
                 new android.widget.FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);
         root.addView(floatingFooter,footerParams);
@@ -167,6 +170,8 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         });
         restartArea = column();
         restartArea.setBackgroundColor(Color.TRANSPARENT);
+        restartArea.setClipChildren(false);
+        restartArea.setClipToPadding(false);
         floatingFooter.addView(restartArea, new LinearLayout.LayoutParams(-1, -2));
         navigation = row();
         navigation.setPadding(dp(12), dp(9), dp(12), dp(9));
@@ -315,7 +320,7 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         if (isFinishing()) return;
         headerArea.removeAllViews();
         content.removeAllViews();
-        navigation.setVisibility(appSettings||statusPage!=0?View.GONE:View.VISIBLE);
+        setNavigationVisible(!appSettings && statusPage==0);
         restartArea.setVisibility(appSettings?View.GONE:View.VISIBLE);
         if(!appSettings && statusPage==0)renderNavigation();
         renderRestartPrompt();
@@ -453,6 +458,29 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         navigation.removeAllViews();
         addTab("notik_status", "Thanh trạng thái", false);
         addTab("notik_bell", "Thông báo", true);
+    }
+    private void setNavigationVisible(boolean show) {
+        if(navigationTargetVisible==null){
+            navigationTargetVisible=show;
+            navigation.setVisibility(show?View.VISIBLE:View.GONE);
+            return;
+        }
+        if(navigationTargetVisible==show)return;
+        navigationTargetVisible=show;
+        navigation.animate().cancel();
+        if(show){
+            if(navigation.getVisibility()!=View.VISIBLE){
+                navigation.setTranslationY(dp(72));navigation.setAlpha(0f);
+                navigation.setVisibility(View.VISIBLE);
+            }
+            navigation.animate().translationY(0f).alpha(1f).setDuration(280)
+                    .setInterpolator(new android.view.animation.PathInterpolator(0.2f,0f,0f,1f)).start();
+        }else{
+            navigation.animate().translationY(dp(72)).alpha(0f).setDuration(240)
+                    .setInterpolator(new android.view.animation.PathInterpolator(0.4f,0f,1f,1f))
+                    .withEndAction(()->{if(Boolean.FALSE.equals(navigationTargetVisible))
+                        navigation.setVisibility(View.GONE);}).start();
+        }
     }
 
     private void addTab(String icon, String label, boolean notification) {
@@ -1327,7 +1355,7 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         if (restartArea == null) return;
         restartArea.removeAllViews();
         if(appSettings){restartArea.setVisibility(View.GONE);return;}
-        boolean pending = restartPrefs().getBoolean("restart_pending", false);
+        boolean pending = statusPage!=8 && restartPrefs().getBoolean("restart_pending", false);
         boolean accessNeeded=StatusConfig.prefs(this).getBoolean("progress_enabled",false)
                 && StatusConfig.prefs(this).getBoolean("progress_lockscreen",false)
                 && !scopeActive
@@ -1347,6 +1375,7 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         LinearLayout banner = row();
         banner.setPadding(dp(14), dp(12), dp(12), dp(12));
         banner.setBackground(shape(surface,20,border));
+        banner.setElevation(dp(10));
         TextView message = text("Khởi động lại System UI để áp dụng thay đổi", 13,
                 primary, true);
         banner.addView(message, new LinearLayout.LayoutParams(0, -2, 1));
@@ -1358,18 +1387,19 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         });
         banner.addView(restart);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.setMargins(dp(18), dp(4), dp(18), dp(6));
+        lp.setMargins(dp(18), dp(10), dp(18), dp(10));
         restartArea.addView(banner, lp);
     }
     private void addBottomBanner(String message,String action,Runnable click){
         LinearLayout banner=row();banner.setGravity(Gravity.CENTER_VERTICAL);
         banner.setPadding(dp(14),dp(10),dp(12),dp(10));
         banner.setBackground(shape(surface,20,border));
+        banner.setElevation(dp(10));
         banner.addView(text(message,13,primary,true),new LinearLayout.LayoutParams(0,-2,1));
         if(action!=null){MaterialButton button=new MaterialButton(this);
             button.setText(t(action));button.setOnClickListener(v->click.run());banner.addView(button);}
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
-        lp.setMargins(dp(18),dp(4),dp(18),dp(6));restartArea.addView(banner,lp);
+        lp.setMargins(dp(18),dp(10),dp(18),dp(10));restartArea.addView(banner,lp);
     }
     private void openAccessibilitySettings(){
         android.content.ComponentName service=new android.content.ComponentName(this,ProgressAccessService.class);
