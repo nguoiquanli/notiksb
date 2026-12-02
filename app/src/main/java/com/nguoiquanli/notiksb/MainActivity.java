@@ -603,7 +603,7 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         field("Đường kính (dp)","progress_circle_size","24",true);
         field("Độ dày (dp)","progress_circle_thickness","3",true);
         field("Dịch ngang (dp)","progress_circle_x","0",true);
-        field("Dịch dọc (dp)","progress_circle_y","0",true);
+        field("Dịch dọc (dp)","progress_circle_y","0.5",true);
     }
 
     private void renderNetworkSettings() {
@@ -1090,7 +1090,8 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
                 |(key.startsWith("progress_circle_x")||key.startsWith("progress_circle_y")
                     ||key.equals("progress_linear_offset")
                     ||key.equals("network_padding")||key.equals("network_line_gap")
-                ?InputType.TYPE_NUMBER_FLAG_SIGNED:0));
+                ?InputType.TYPE_NUMBER_FLAG_SIGNED:0)
+                |(key.equals("progress_circle_y")?InputType.TYPE_NUMBER_FLAG_DECIMAL:0));
         Runnable save=()->saveField(key,edit.getText().toString());
         edit.setOnFocusChangeListener((v,focus) -> {if(!focus)save.run();});
         edit.setOnEditorActionListener((v,action,event) -> {
@@ -1150,16 +1151,18 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(7);content.addView(card,lp);
     }
     private void saveField(String key,String text) {
+        if(key.equals("progress_circle_y"))text=text.replace(',', '.');
         boolean format=key.equals(StatusConfig.FORMAT) || key.equals(StatusConfig.CLOCK_CUSTOM)
                 || key.equals(StatusConfig.DATE_CUSTOM)||key.startsWith("progress_custom_color");
         if (format && text.length()>100) text=text.substring(0,100);
         if (!format) {
-            try { int number=Integer.parseInt(text);
+            try { double number=key.equals("progress_circle_y")
+                        ?Double.parseDouble(text):Integer.parseInt(text);
                 int lower=key.startsWith("progress_circle_x")||key.startsWith("progress_circle_y")
                         ||key.equals("progress_linear_offset")
                         ||key.equals("network_padding")||key.equals("network_line_gap")?-100:0;
                 int upper=key.equals("network_threshold")?100000:100;
-                if(number<lower || number>upper) return; }
+                if(!Double.isFinite(number)||number<lower || number>upper) return; }
             catch(NumberFormatException e) {return;}
         }
         if(text.equals(StatusConfig.prefs(this).getString(key,"")))return;
