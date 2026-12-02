@@ -34,7 +34,6 @@ final class StatusBarHooks {
     private final WeakHashMap<View, Integer> nativeCounts = new WeakHashMap<>();
     private final WeakHashMap<View,Boolean> adjustedMediaIcons = new WeakHashMap<>();
     private final WeakHashMap<TextView,android.graphics.Typeface> clockFaces = new WeakHashMap<>();
-    private final WeakHashMap<View,int[]> nativeBatterySizes = new WeakHashMap<>();
     private final ThreadLocal<Boolean> writingClock = ThreadLocal.withInitial(() -> false);
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile Map<String,String> config = java.util.Collections.emptyMap();
@@ -617,27 +616,22 @@ final class StatusBarHooks {
         if(battery.getWidth()<=0 || battery.getHeight()<=0)return;
         int width=StatusConfig.number(config,StatusConfig.BATTERY_WIDTH,24,12,52);
         int height=StatusConfig.number(config,StatusConfig.BATTERY_HEIGHT,14,8,30);
-        // Keep Samsung's original drawable and Compose content. A view transform stretches
-        // the battery cap, charge symbol and percentage together, so change its constraints.
-        if(battery.getScaleX()!=1f)battery.setScaleX(1f);
-        if(battery.getScaleY()!=1f)battery.setScaleY(1f);
+        // Samsung draws this battery inside one Compose view. Independent X/Y transforms
+        // distort its cap and text; keep the original icon and scale both axes equally.
+        float x=dp(bar.getContext(),width)/(float)battery.getWidth();
+        float y=dp(bar.getContext(),height)/(float)battery.getHeight();
+        float scale=width==24 && height==14?1f:width==24?y:height==14?x:
+                (float)Math.sqrt(x*y);
+        scale=Math.max(0.5f,Math.min(2.2f,scale));
+        battery.setPivotX(battery.getWidth());battery.setPivotY(battery.getHeight()/2f);
+        if(Math.abs(battery.getScaleX()-scale)>0.001f)battery.setScaleX(scale);
+        if(Math.abs(battery.getScaleY()-scale)>0.001f)battery.setScaleY(scale);
         if(battery.getAlpha()!=1f)battery.setAlpha(1f);
-        ViewGroup.LayoutParams params=battery.getLayoutParams();
-        if(params==null)return;
-        int[] natural=nativeBatterySizes.get(battery);
-        if(natural==null){natural=new int[]{params.width,params.height};nativeBatterySizes.put(battery,natural);}
-        int targetWidth=width==24?natural[0]:dp(bar.getContext(),width);
-        int targetHeight=height==14?natural[1]:dp(bar.getContext(),height);
-        if(params.width!=targetWidth || params.height!=targetHeight){
-            params.width=targetWidth;
-            params.height=targetHeight;
-            battery.setLayoutParams(params);
-        }
     }
 
     private void positionRightChildren(View bar,ViewGroup group,View battery,int row,int direction) {
-        int batteryWidth=Math.max(1,battery.getWidth());
         scaleBattery(bar,battery);
+        int batteryWidth=Math.max(1,Math.round(battery.getWidth()*battery.getScaleX()));
         java.util.ArrayList<View> items=new java.util.ArrayList<>();
         collectStatusItems(group,battery,items);
         if(items.isEmpty()) {
@@ -660,6 +654,7 @@ final class StatusBarHooks {
             int[] bounds=occupiedBounds(item);
             int width=Math.max(1,bounds[1]-bounds[0]);
             boolean isBattery=item==battery || isAncestor(item,battery);
+            if(isBattery)width=Math.max(1,Math.round(width*battery.getScaleX()));
             if(rightEnabled("right_"+(isBattery?"battery":iconSlot(item)),isBattery))totalLower+=width;
             else totalUpper+=width;
         }
@@ -680,12 +675,13 @@ final class StatusBarHooks {
             int origin=baseLeft(item,group);
             if(origin==Integer.MIN_VALUE)continue;
             int[] bounds=occupiedBounds(item);
-            int width=Math.max(1,bounds[1]-bounds[0]);
+            int nativeWidth=Math.max(1,bounds[1]-bounds[0]);
             boolean isBattery=item==battery || isAncestor(item,battery);
+            int width=isBattery?Math.max(1,Math.round(nativeWidth*battery.getScaleX())):nativeWidth;
             boolean down=rightEnabled("right_"+(isBattery?"battery":iconSlot(item)),isBattery);
             if(isBattery && gapNeeded){if(down)lower+=batteryGap;else upper+=batteryGap;}
             int x=down?lower:upper;
-            float shift=x-origin-bounds[0];
+            float shift=x-origin-bounds[0]+(isBattery?width-nativeWidth:0);
             float y=(down?1:-1)*direction*row;
             if(item.getTranslationX()!=shift)item.setTranslationX(shift);
             if(item.getTranslationY()!=y)item.setTranslationY(y);
