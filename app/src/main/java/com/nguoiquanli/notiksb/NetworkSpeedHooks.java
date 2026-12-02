@@ -2,228 +2,192 @@ package com.nguoiquanli.notiksb;
 
 import android.content.Context;
 import android.database.ContentObserver;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
 import android.net.TrafficStats;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.os.SystemClock;
-import android.text.SpannableStringBuilder;
-import android.text.style.RelativeSizeSpan;
 import android.util.Log;
-import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.TextView;
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
-import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.WeakHashMap;
 import io.github.libxposed.api.XposedInterface;
 import io.github.libxposed.api.XposedModule;
 
-/** Formats traffic in Samsung's own NetspeedView so SystemUI controls tint and visibility. */
+/** Samples Android's traffic counters and draws outside the rearranged system icon rows. */
 final class NetworkSpeedHooks {
     private static final String TAG="NotikSB/network";
-    private final XposedModule module;
+    private static volatile boolean shadeExpanded;
+    static boolean isShadeExpanded(){return shadeExpanded;}
+    private final WeakHashMap<View,SpeedView> installed=new WeakHashMap<>();
     private final Handler main=new Handler(Looper.getMainLooper());
-    private final WeakHashMap<View,NativeSpeed> views=new WeakHashMap<>();
-    private final WeakHashMap<Object,Boolean> controllers=new WeakHashMap<>();
-    private volatile Map<String,String> config=java.util.Collections.emptyMap();
-    private volatile boolean disabled;
-    private boolean observing;
-
+    private final XposedModule module;
+    private boolean shadeOpen;
+    private boolean panelExpanded,qsExpanded,stateExpanded,windowExpanded;
     NetworkSpeedHooks(XposedModule module){this.module=module;}
-
     void install(ClassLoader loader){
         try {
-            Class<?> app=Class.forName("com.android.systemui.SystemUIApplication",false,loader);
-            Method ready=app.getDeclaredMethod("onCreate");
-            module.hook(ready).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                    .intercept(chain->{Object result=chain.proceed();Context context=(Context)chain.getThisObject();
-                        main.post(()->safe(()->{
-                            config=StatusConfig.read(context);
-                            if(!observing){
-                                observing=true;
-                                context.getContentResolver().registerContentObserver(RuleStore.CONFIG_URI,false,
-                                        new ContentObserver(main){@Override public void onChange(boolean selfChange){
-                                            safe(()->{
-                                                boolean old=StatusConfig.bool(config,"network_enabled");
-                                                config=StatusConfig.read(context);
-                                                if(old!=StatusConfig.bool(config,"network_enabled"))
-                                                    for(Object controller:new ArrayList<>(controllers.keySet()))
-                                                        refreshController(controller);
-                                                for(NativeSpeed active:new ArrayList<>(views.values()))active.reload();
-                                            });
-                                        }});
-                            }
-                            for(Object controller:new ArrayList<>(controllers.keySet()))refreshController(controller);
-                        }));return result;});
-        }catch(Throwable error){Log.w(TAG,"SystemUI ready callback unavailable",error);}
-        // SystemUI creates and positions this view only while its own feature flag is enabled.
-        try {
-            Class<?> rune=Class.forName("com.android.systemui.BasicRune",false,loader);
-            Field flag=rune.getDeclaredField("STATUS_REAL_TIME_NETWORK_SPEED");
-            flag.setAccessible(true);
-            module.hookClassInitializer(rune).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                    .intercept(chain->{Object result=chain.proceed();
-                        try{flag.setBoolean(null,true);}catch(Throwable error){disabled=true;
-                            Log.w(TAG,"Cannot enable native network view",error);}
-                        return result;});
-        }catch(Throwable error){Log.w(TAG,"Native network feature flag unavailable",error);}
-        try {
-            Class<?> settings=Class.forName("com.android.systemui.util.SettingsHelper",false,loader);
-            Method enabled=settings.getDeclaredMethod("isShowNetworkSpeedInStatusBar");
-            module.hook(enabled).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                    .intercept(chain->{
-                        return !disabled && StatusConfig.bool(config,"network_enabled")?true:chain.proceed();
-                    });
-        }catch(Throwable error){Log.w(TAG,"Native network setting unavailable",error);}
-        try {
-            Class<?> view=Class.forName("com.android.systemui.statusbar.policy.NetspeedView",false,loader);
-            Method inflate=view.getDeclaredMethod("onFinishInflate");
-            module.hook(inflate).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                    .intercept(chain->{
-                        Object result=chain.proceed();
-                        View nativeView=(View)chain.getThisObject();
-                        main.post(()->safe(()->attach(nativeView)));return result;
-                    });
-            Method update=view.getDeclaredMethod("update",java.util.Observable.class,Object.class);
-            module.hook(update).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                    .intercept(chain->{
-                        if(disabled || !StatusConfig.bool(config,"network_enabled"))return chain.proceed();
-                        View nativeView=(View)chain.getThisObject();
-                        main.post(()->safe(()->{NativeSpeed speed=views.get(nativeView);
-                            if(speed!=null)speed.render();}));
-                        return null;
-                    });
-        }catch(Throwable error){Log.w(TAG,"NetspeedView unavailable",error);}
-        try {
-            Class<?> controller=Class.forName("com.android.systemui.statusbar.policy.NetspeedViewController",false,loader);
-            Method attached=controller.getDeclaredMethod("onViewAttached");
-            module.hook(attached).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                    .intercept(chain->{Object result=chain.proceed();Object instance=chain.getThisObject();
-                        main.post(()->safe(()->controllers.put(instance,true)));
-                        return result;});
-            Method detached=controller.getDeclaredMethod("onViewDetached");
-            module.hook(detached).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                    .intercept(chain->{controllers.remove(chain.getThisObject());return chain.proceed();});
-        }catch(Throwable error){Log.w(TAG,"NetspeedViewController unavailable",error);}
-    }
-
-    private static Field field(Class<?> type,String name)throws NoSuchFieldException{
-        for(Class<?> c=type;c!=null;c=c.getSuperclass())try {
-            Field f=c.getDeclaredField(name);f.setAccessible(true);return f;
-        }catch(NoSuchFieldException ignored){ }
-        throw new NoSuchFieldException(name);
-    }
-    private void safe(Runnable action){
-        if(disabled)return;
-        try{action.run();}catch(Throwable error){
-            disabled=true;Log.e(TAG,"Native network integration disabled after failure",error);
-            for(NativeSpeed speed:new ArrayList<>(views.values()))speed.stop();
-        }
-    }
-    private void refreshController(Object controller){
-        try {
-            Object observer=field(controller.getClass(),"mSettingObserver").get(controller);
-            if(observer!=null){Method changed=observer.getClass().getDeclaredMethod("onChanged",android.net.Uri.class);
-                changed.setAccessible(true);changed.invoke(observer,(Object)null);}
-        }catch(Throwable ignored){ }
-    }
-    private void attach(View view){
-        if(views.containsKey(view))return;
-        try {
-            TextView content=(TextView)field(view.getClass(),"mContentView").get(view);
-            if(content==null)return;
-            NativeSpeed speed=new NativeSpeed(view,content);views.put(view,speed);
-            view.getViewTreeObserver().addOnPreDrawListener(()->{
-                if(view.isAttachedToWindow())safe(speed::alignWithIcons);
-                return true;
+            Class<?> shade=Class.forName("com.android.systemui.shade.ShadeExpansionStateManager",false,loader);
+            boolean panel=false;
+            for(Method method:shade.getDeclaredMethods())if(method.getName().equals("onPanelExpansionChanged")
+                    && method.getParameterTypes().length>=2
+                    && method.getParameterTypes()[0]==float.class
+                    && method.getParameterTypes()[1]==boolean.class){
+                panel=true;
+                module.hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain->{
+                    Object result=chain.proceed();
+                    Object fraction=chain.getArg(0),expanded=chain.getArg(1);
+                    if(fraction instanceof Float && expanded instanceof Boolean)
+                        main.post(()->{panelExpanded=(Boolean)expanded && (Float)fraction>0.01f;updateShade();});
+                    return result;
+                });break;
+            }
+            for(Method method:shade.getDeclaredMethods())
+                if(method.getName().equals("onQsExpansionChanged")
+                        && method.getParameterTypes().length==1){
+                    module.hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain->{
+                        Object result=chain.proceed();Object value=chain.getArg(0);
+                        if(value instanceof Boolean)main.post(()->{qsExpanded=(Boolean)value;updateShade();});
+                        return result;
+                    });break;
+                }
+            // Samsung variants often dispatch state changes but omit the AOSP
+            // expansion callback. CLOSED=0, OPENING=1, OPEN=2.
+            for(Method method:shade.getDeclaredMethods())if(method.getName().equals("updateState")
+                    && method.getParameterTypes().length==1
+                    && method.getParameterTypes()[0]==int.class){
+                module.hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain->{
+                    Object result=chain.proceed();Object state=chain.getArg(0);
+                    if(state instanceof Integer)main.post(()->{stateExpanded=(Integer)state!=0;updateShade();});
+                    return result;
+                });break;
+            }
+        }catch(Throwable error){Log.w(TAG,"Shade expansion hook unavailable",error);}
+        for(String name:new String[]{"com.android.systemui.statusbar.phone.NotificationShadeWindowControllerImpl",
+                "com.android.systemui.shade.NotificationShadeWindowControllerImpl"})try {
+            Class<?> controller=Class.forName(name,false,loader);
+            Method expanded=controller.getDeclaredMethod("setPanelExpanded",boolean.class);
+            module.hook(expanded).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain->{
+                Object result=chain.proceed();Object value=chain.getArg(0);
+                if(value instanceof Boolean)main.post(()->{windowExpanded=(Boolean)value;updateShade();});
+                return result;
             });
-            view.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
-                @Override public void onViewAttachedToWindow(View v){safe(speed::reload);}
-                @Override public void onViewDetachedFromWindow(View v){safe(speed::stop);}
+            break;
+        } catch(Throwable ignored) { }
+        try {
+            Class<?> type=Class.forName("com.android.systemui.statusbar.phone.PhoneStatusBarView",false,loader);
+            Method attach=type.getDeclaredMethod("onAttachedToWindow");
+            module.hook(attach).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain->{
+                Object result=chain.proceed();View bar=(View)chain.getThisObject();
+                main.post(()->initialize(bar));return result;
             });
-            config=StatusConfig.read(view.getContext());speed.reload();
-        }catch(Throwable error){Log.w(TAG,"Cannot bind native network text",error);}
+        }catch(Throwable error){Log.w(TAG,"Network speed hook unavailable",error);}
     }
-
-    private final class NativeSpeed {
-        private final View view;
-        private final TextView text;
-        private final float originalTextPx;
-        private final android.graphics.Typeface originalTypeface;
-        private final int originalPaddingEnd;
-        private String styledFor;
-        private long lastAt,rx,tx;
-        private double down,up;
-        private final Runnable tick=new Runnable(){@Override public void run(){safe(()->{
-            if(!view.isAttachedToWindow() || !StatusConfig.bool(config,"network_enabled"))return;
-            sample();render();schedule();
-        });}};
-        NativeSpeed(View view,TextView text){this.view=view;this.text=text;
-            originalTextPx=text.getTextSize();originalTypeface=text.getTypeface();
-            originalPaddingEnd=text.getPaddingEnd();}
-        void alignWithIcons(){
-            if(!StatusConfig.bool(config,"network_enabled") || view.getVisibility()!=View.VISIBLE
-                    || text.getWidth()==0 || view.getWidth()==0)return;
-            View bar=view;
-            while(bar!=null && !bar.getClass().getName().contains("PhoneStatusBarView"))
-                bar=bar.getParent() instanceof View?(View)bar.getParent():null;
-            if(bar==null)return;
-            View icons=findIconGroup(bar);
-            if(icons==null || icons.getWidth()==0 || icons.getVisibility()!=View.VISIBLE)return;
-            int[] iconXY=new int[2],textXY=new int[2];
-            icons.getLocationOnScreen(iconXY);text.getLocationOnScreen(textXY);
-            int gap=dp(StatusConfig.number(config,"network_padding",8,-8,32));
-            float textRight=textXY[0]+text.getWidth()-text.getPaddingEnd();
-            float delta=iconXY[0]-gap-textRight;
-            // Never move the native view across the camera cutout into the other half.
-            int[] barXY=new int[2];bar.getLocationOnScreen(barXY);
-            float center=barXY[0]+bar.getWidth()/2f;
-            if(textRight<center && iconXY[0]>center)return;
-            if(Math.abs(delta)>dp(120))return;
-            float target=view.getTranslationX()+delta;
-            if(Math.abs(target-view.getTranslationX())>=0.5f){
-                for(View parent=view.getParent() instanceof View?(View)view.getParent():null;
-                        parent!=null && parent!=bar;
-                        parent=parent.getParent() instanceof View?(View)parent.getParent():null)
-                    if(parent instanceof ViewGroup){((ViewGroup)parent).setClipChildren(false);
-                        ((ViewGroup)parent).setClipToPadding(false);}
-                view.setTranslationX(target);
+    private void setShade(boolean opened){
+        if(shadeOpen==opened)return;shadeOpen=opened;
+        shadeExpanded=opened;
+        for(SpeedView speed:new java.util.ArrayList<>(installed.values()))speed.setShadeHidden(opened);
+    }
+    private void updateShade(){setShade(panelExpanded||qsExpanded||stateExpanded||windowExpanded);}
+    private void initialize(View bar){
+        if(!(bar instanceof ViewGroup)||!bar.isAttachedToWindow()||installed.containsKey(bar))return;
+        SpeedView speed=new SpeedView(bar);installed.put(bar,speed);speed.setShadeHidden(shadeOpen);
+        ((ViewGroup)bar).getOverlay().add(speed);
+        Runnable resize=()->{speed.layout(0,0,bar.getWidth(),bar.getHeight());speed.invalidate();};
+        bar.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or_,ob)->resize.run());resize.run();
+        bar.getViewTreeObserver().addOnPreDrawListener(()->{
+            if(bar.isAttachedToWindow())speed.syncAppearance();return true;
+        });
+        ContentObserver observer=new ContentObserver(main){
+            @Override public void onChange(boolean selfChange){speed.reload();}
+        };
+        bar.getContext().getContentResolver().registerContentObserver(RuleStore.CONFIG_URI,false,observer);
+        bar.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
+            public void onViewAttachedToWindow(View v){speed.reload();}
+            public void onViewDetachedFromWindow(View v){
+                speed.stop();bar.getContext().getContentResolver().unregisterContentObserver(observer);
+                ((ViewGroup)bar).getOverlay().remove(speed);installed.remove(bar);
+            }
+        });speed.reload();
+    }
+    private static final class SpeedView extends View {
+        private final View bar;
+        private final Paint text=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Handler main=new Handler(Looper.getMainLooper());
+        private Map<String,String> config=new HashMap<>();
+        private boolean shadeHidden,shownRequested;private int lastColor=Color.WHITE;
+        private long lastAt,rx,tx;private double down,up;
+        private final Runnable update=new Runnable(){public void run(){sample();invalidate();schedule();}};
+        SpeedView(View bar){super(bar.getContext());this.bar=bar;
+            setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+            setVisibility(INVISIBLE);setAlpha(0f);}
+        void setShadeHidden(boolean hidden){shadeHidden=hidden;reload();}
+        void syncAppearance(){TextView clock=clock(bar);int now=clock==null?Color.WHITE:clock.getCurrentTextColor();
+            if(now!=lastColor){lastColor=now;invalidate();}
+            boolean visible=StatusConfig.bool(config,"network_enabled") && !shadeHidden
+                    && bar.isShown() && bar.getAlpha()>0.01f && nativeStatusVisible();
+            if(shownRequested!=visible){show(visible);
+                main.removeCallbacks(update);if(visible){lastAt=0;sample();schedule();}}
+            if(visible && shownRequested){
+                View icons=iconOwner(bar);
+                float nativeAlpha=bar.getAlpha();
+                for(View current=icons;current!=null && current!=bar;
+                        current=current.getParent() instanceof View?(View)current.getParent():null)
+                    nativeAlpha*=current.getAlpha();
+                if(Math.abs(getAlpha()-nativeAlpha)>0.03f){animate().cancel();setAlpha(nativeAlpha);}
             }
         }
-        View findIconGroup(View node){
-            if(!(node instanceof ViewGroup))return null;
-            for(int i=0;i<((ViewGroup)node).getChildCount();i++){
-                View child=((ViewGroup)node).getChildAt(i);
-                String id="";
-                try{id=child.getResources().getResourceEntryName(child.getId());}
-                catch(Throwable ignored){ }
-                if(id.equals("statusIcons") || id.equals("statusicons") || id.equals("status_icons")
-                        || id.equals("system_icons"))return child;
-                View nested=findIconGroup(child);if(nested!=null)return nested;
-            }
-            return null;
+        void reload(){config=StatusConfig.read(getContext());
+            main.removeCallbacks(update);lastAt=0;
+            boolean visible=StatusConfig.bool(config,"network_enabled") && !shadeHidden
+                    && bar.isShown() && bar.getAlpha()>0.01f && nativeStatusVisible();
+            show(visible);
+            if(visible){sample();invalidate();schedule();}
         }
-        void stop(){main.removeCallbacks(tick);}
-        void reload(){stop();lastAt=0;styledFor=null;
-            if(StatusConfig.bool(config,"network_enabled") && view.isAttachedToWindow()){
-                sample();render();schedule();
-            }
+        private void show(boolean visible){
+            if(shownRequested==visible)return;
+            shownRequested=visible;animate().cancel();
+            if(visible){setVisibility(VISIBLE);animate().alpha(1f).setDuration(100).start();}
+            else animate().alpha(0f).setDuration(65).withEndAction(()->{
+                if(!shownRequested)setVisibility(INVISIBLE);
+            }).start();
         }
-        void schedule(){int interval=StatusConfig.number(config,"network_interval",1000,250,5000);
-            main.postDelayed(tick,interval);
+        void stop(){main.removeCallbacks(update);}
+        private boolean nativeStatusVisible(){
+            TextView nativeClock=clock(bar);
+            View nativeIcons=iconOwner(bar);
+            // Samsung may hide native children while keeping PhoneStatusBarView visible.
+            return nativeIcons!=null?nativeVisible(nativeIcons)
+                    :nativeClock==null || nativeVisible(nativeClock);
         }
-        void sample(){long now=SystemClock.elapsedRealtime();long a=TrafficStats.getTotalRxBytes();
-            long b=TrafficStats.getTotalTxBytes();
-            if(lastAt>0 && now>lastAt && a>=rx && b>=tx){
-                down=(a-rx)*1000.0/(now-lastAt);up=(b-tx)*1000.0/(now-lastAt);
-            }else{down=0;up=0;}
-            lastAt=now;rx=a;tx=b;
+        private boolean nativeVisible(View view){
+            for(View current=view;current!=null && current!=bar;
+                    current=current.getParent() instanceof View?(View)current.getParent():null)
+                if(current.getVisibility()!=VISIBLE || current.getAlpha()<=0.01f)return false;
+            return true;
         }
-        int dp(int value){return Math.round(value*view.getResources().getDisplayMetrics().density);}
-        String value(double bytes){
+        private void schedule(){if(!shownRequested)return;
+            int interval=StatusConfig.number(config,"network_interval",1000,250,5000);
+            PowerManager power=(PowerManager)getContext().getSystemService(Context.POWER_SERVICE);
+            if(power!=null && !power.isInteractive())interval=Math.max(interval,5000);
+            main.postDelayed(update,interval);
+        }
+        private void sample(){long now=SystemClock.elapsedRealtime();long currentRx=TrafficStats.getTotalRxBytes();
+            long currentTx=TrafficStats.getTotalTxBytes();
+            if(lastAt>0 && now>lastAt && currentRx>=rx && currentTx>=tx){
+                down=(currentRx-rx)*1000.0/(now-lastAt);up=(currentTx-tx)*1000.0/(now-lastAt);
+            }else {down=0;up=0;}
+            lastAt=now;rx=currentRx;tx=currentTx;
+        }
+        private int dp(float size){return Math.round(size*getResources().getDisplayMetrics().density);}
+        private String value(double bytes){
             String unit=config.getOrDefault("network_unit","bytes_1024");
             boolean bits=unit.startsWith("bits");int base=unit.endsWith("1024")?1024:1000;
             double amount=Math.max(0,bytes)*(bits?8:1);
@@ -237,18 +201,63 @@ final class NetworkSpeedHooks {
                     String.format(java.util.Locale.ROOT,"%.2f",amount);
             return number+suffix[index]+(Boolean.parseBoolean(config.getOrDefault("network_per_second","true"))?"/s":"");
         }
-        CharSequence direction(String marker,String speed){
-            if(!Boolean.parseBoolean(config.getOrDefault("network_arrows","true")))return speed;
-            int gap=StatusConfig.number(config,"network_marker_gap",2,0,24);
-            SpannableStringBuilder result=new SpannableStringBuilder(speed).append(" ".repeat(Math.max(1,gap/2+1)));
-            int start=result.length();result.append(marker);
-            int markerSize=StatusConfig.number(config,"network_marker_size",0,0,32);
-            int size=StatusConfig.number(config,"network_size",10,0,24);
-            if(markerSize>0)result.setSpan(new RelativeSizeSpan(markerSize/(float)(size==0?10:size)),
-                    start,result.length(),0);
-            return result;
+        private View iconOwner(View node){String type=node.getClass().getSimpleName().toLowerCase(java.util.Locale.ROOT);
+            String id="";try{id=node.getResources().getResourceEntryName(node.getId()).toLowerCase(java.util.Locale.ROOT);}
+            catch(Exception ignored) { }
+            if(node instanceof ViewGroup && (id.contains("status_icons")||id.contains("statusicons")
+                    ||id.contains("system_icons")||type.contains("statusiconcontainer")))return node;
+            if(node instanceof ViewGroup)for(int i=0;i<((ViewGroup)node).getChildCount();i++){
+                View found=iconOwner(((ViewGroup)node).getChildAt(i));if(found!=null)return found;
+            }return null;
         }
-        void render(){if(!StatusConfig.bool(config,"network_enabled"))return;
+        private TextView clock(View node){
+            if(node instanceof TextView && node.getClass().getSimpleName().toLowerCase(java.util.Locale.ROOT).contains("clock"))return (TextView)node;
+            if(node instanceof ViewGroup)for(int i=0;i<((ViewGroup)node).getChildCount();i++){
+                TextView found=clock(((ViewGroup)node).getChildAt(i));if(found!=null)return found;
+            }return null;
+        }
+        private float leftEdge(View node){
+            if(node.getVisibility()!=VISIBLE || node.getWidth()==0)return Float.MAX_VALUE;
+            if(node instanceof ViewGroup && ((ViewGroup)node).getChildCount()>0){
+                float min=Float.MAX_VALUE;for(int i=0;i<((ViewGroup)node).getChildCount();i++)
+                    min=Math.min(min,leftEdge(((ViewGroup)node).getChildAt(i)));
+                if(min!=Float.MAX_VALUE)return min;
+            }
+            int[] a=new int[2],b=new int[2];node.getLocationOnScreen(a);bar.getLocationOnScreen(b);
+            return a[0]-b[0];
+        }
+        private float directionWidth(String marker,String speed,boolean arrows){
+            float width=text.measureText(speed);if(!arrows)return width;
+            float previous=text.getTextSize();
+            int markerSize=StatusConfig.number(config,"network_marker_size",0,0,32);
+            if(markerSize>0)text.setTextSize(dp(markerSize));
+            float extra=text.measureText(marker)+dp(StatusConfig.number(config,"network_marker_gap",2,0,24));
+            text.setTextSize(previous);return width+extra;
+        }
+        private void drawDirection(Canvas canvas,String marker,String speed,float right,float y,boolean arrows){
+            if(!arrows){canvas.drawText(speed,right-text.measureText(speed),y,text);return;}
+            float previous=text.getTextSize();
+            int markerSize=StatusConfig.number(config,"network_marker_size",0,0,32);
+            if(markerSize>0)text.setTextSize(dp(markerSize));
+            float markerWidth=text.measureText(marker);
+            canvas.drawText(marker,right-markerWidth,y,text);
+            text.setTextSize(previous);
+            float speedRight=right-markerWidth
+                    -dp(StatusConfig.number(config,"network_marker_gap",2,0,24));
+            canvas.drawText(speed,speedRight-text.measureText(speed),y,text);
+        }
+        @Override protected void onDraw(Canvas canvas){super.onDraw(canvas);
+            if(getVisibility()!=VISIBLE)return;
+            TextView clock=clock(bar);text.setColor(clock==null?Color.WHITE:clock.getCurrentTextColor());
+            View icons=bar instanceof ViewGroup?iconOwner(bar):null;
+            float anchor=icons==null?getWidth()-dp(72):leftEdge(icons);
+            if(anchor==Float.MAX_VALUE)anchor=getWidth()-dp(72);
+            float padding=StatusConfig.number(config,"network_padding",8,-8,32);
+            anchor=Math.max(dp(72),anchor-dp(padding));
+            float size=StatusConfig.number(config,"network_size",10,0,24);
+            text.setTextSize(dp(size==0?10:size));text.setTypeface(
+                    Boolean.parseBoolean(config.getOrDefault("network_bold","false"))
+                            ?android.graphics.Typeface.DEFAULT_BOLD:android.graphics.Typeface.DEFAULT);
             String[] symbols={"↑","↓"};String marker=config.getOrDefault("network_marker","arrow");
             if("triangle".equals(marker))symbols=new String[]{"▲","▼"};
             if("outline".equals(marker))symbols=new String[]{"△","▽"};
@@ -258,37 +267,24 @@ final class NetworkSpeedHooks {
             if("both".equals(marker))symbols=new String[]{"↕","↕"};
             if("ascii".equals(marker))symbols=new String[]{"^","v"};
             if("block".equals(marker))symbols=new String[]{"⬆","⬇"};
+            boolean arrows=Boolean.parseBoolean(config.getOrDefault("network_arrows","true"));
+            String upText=value(up),downText=value(down);
             String layout=config.getOrDefault("network_layout","vertical");
-            SpannableStringBuilder content=new SpannableStringBuilder();
-            if("active".equals(layout))content.append(direction(up>=down?symbols[0]:symbols[1],value(Math.max(up,down))));
-            else if("horizontal".equals(layout)){
-                content.append(direction(symbols[0],value(up))).append("  ")
-                        .append(direction(symbols[1],value(down)));
-            }else{
-                content.append(direction(symbols[0],value(up))).append('\n')
-                        .append(direction(symbols[1],value(down)));
-            }
-            String style=config.get("network_size")+":"+config.get("network_bold")+":"
-                    +config.get("network_line_gap")+":"
-                    +config.get("network_marker_size");
-            boolean changedStyle=!style.equals(styledFor);
-            if(changedStyle){
-                styledFor=style;
-                int size=StatusConfig.number(config,"network_size",10,0,24);
-                text.setTextSize(size==0?android.util.TypedValue.COMPLEX_UNIT_PX:
-                        android.util.TypedValue.COMPLEX_UNIT_SP,size==0?originalTextPx:size);
-                text.setTypeface(Boolean.parseBoolean(config.getOrDefault("network_bold","false"))
-                        ?android.graphics.Typeface.DEFAULT_BOLD:originalTypeface);
-                text.setGravity(Gravity.END|Gravity.CENTER_VERTICAL);
-                text.setLineSpacing(dp(StatusConfig.number(config,"network_line_gap",0,-8,16)),1f);
-                if(text.getPaddingEnd()!=originalPaddingEnd)
-                    text.setPaddingRelative(text.getPaddingStart(),text.getPaddingTop(),
-                            originalPaddingEnd,text.getPaddingBottom());
-            }
-            if(changedStyle || !android.text.TextUtils.equals(text.getText(),content)){
-                text.setText(content);
-                try{field(view.getClass(),"mContentUpdated").setBoolean(view,true);}catch(Throwable ignored){ }
+            float center=getHeight()/2f,baseline=(text.ascent()+text.descent())/2f;
+            if("horizontal".equals(layout)){
+                drawDirection(canvas,symbols[1],downText,anchor,center-baseline,arrows);
+                drawDirection(canvas,symbols[0],upText,
+                        anchor-directionWidth(symbols[1],downText,arrows)-dp(10),center-baseline,arrows);
+            }else if("active".equals(layout)){
+                String active=up>=down?upText:downText;
+                drawDirection(canvas,up>=down?symbols[0]:symbols[1],active,anchor,center-baseline,arrows);
+            }else {
+                float spacing=dp(StatusConfig.number(config,"network_line_gap",0,-8,16));
+                float line=text.getTextSize()+spacing;
+                drawDirection(canvas,symbols[0],upText,anchor,center-line/2-baseline,arrows);
+                drawDirection(canvas,symbols[1],downText,anchor,center+line/2-baseline,arrows);
             }
         }
     }
 }
+
