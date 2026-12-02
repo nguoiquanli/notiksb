@@ -28,6 +28,7 @@ final class NetworkSpeedHooks {
     private final WeakHashMap<View,NativeSpeed> views=new WeakHashMap<>();
     private final WeakHashMap<Object,Boolean> controllers=new WeakHashMap<>();
     private volatile Map<String,String> config=java.util.Collections.emptyMap();
+    private volatile boolean disabled;
 
     NetworkSpeedHooks(XposedModule module){this.module=module;}
 
@@ -38,22 +39,24 @@ final class NetworkSpeedHooks {
             Field flag=rune.getDeclaredField("STATUS_REAL_TIME_NETWORK_SPEED");
             flag.setAccessible(true);
             module.hookClassInitializer(rune).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                    .intercept(chain->{Object result=chain.proceed();flag.setBoolean(null,true);return result;});
-            flag.setBoolean(null,true);
+                    .intercept(chain->{Object result=chain.proceed();
+                        try{flag.setBoolean(null,true);}catch(Throwable error){disabled=true;
+                            Log.w(TAG,"Cannot enable native network view",error);}
+                        return result;});
         }catch(Throwable error){Log.w(TAG,"Native network feature flag unavailable",error);}
         try {
             Class<?> settings=Class.forName("com.android.systemui.util.SettingsHelper",false,loader);
             Method enabled=settings.getDeclaredMethod("isShowNetworkSpeedInStatusBar");
             module.hook(enabled).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                     .intercept(chain->{
-                        if(config.isEmpty()){
+                        if(!disabled && config.isEmpty()){
                             try {
                                 Object app=Class.forName("android.app.ActivityThread")
                                         .getDeclaredMethod("currentApplication").invoke(null);
                                 if(app instanceof Context)config=StatusConfig.read((Context)app);
                             }catch(Throwable ignored){ }
                         }
-                        return StatusConfig.bool(config,"network_enabled")?true:chain.proceed();
+                        return !disabled && StatusConfig.bool(config,"network_enabled")?true:chain.proceed();
                     });
         }catch(Throwable error){Log.w(TAG,"Native network setting unavailable",error);}
         try {
@@ -62,15 +65,16 @@ final class NetworkSpeedHooks {
             module.hook(inflate).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                     .intercept(chain->{
                         Object result=chain.proceed();
-                        main.post(()->attach((View)chain.getThisObject()));return result;
+                        View nativeView=(View)chain.getThisObject();
+                        main.post(()->safe(()->attach(nativeView)));return result;
                     });
             Method update=view.getDeclaredMethod("update",java.util.Observable.class,Object.class);
             module.hook(update).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                     .intercept(chain->{
-                        if(!StatusConfig.bool(config,"network_enabled"))return chain.proceed();
+                        if(disabled || !StatusConfig.bool(config,"network_enabled"))return chain.proceed();
                         View nativeView=(View)chain.getThisObject();
-                        main.post(()->{NativeSpeed speed=views.get(nativeView);
-                            if(speed!=null)speed.render();});
+                        main.post(()->safe(()->{NativeSpeed speed=views.get(nativeView);
+                            if(speed!=null)speed.render();}));
                         return null;
                     });
         }catch(Throwable error){Log.w(TAG,"NetspeedView unavailable",error);}
@@ -79,7 +83,7 @@ final class NetworkSpeedHooks {
             Method attached=controller.getDeclaredMethod("onViewAttached");
             module.hook(attached).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                     .intercept(chain->{Object result=chain.proceed();Object instance=chain.getThisObject();
-                        main.post(()->{controllers.put(instance,true);refreshController(instance);});
+                        main.post(()->safe(()->controllers.put(instance,true)));
                         return result;});
             Method detached=controller.getDeclaredMethod("onViewDetached");
             module.hook(detached).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
@@ -92,6 +96,13 @@ final class NetworkSpeedHooks {
             Field f=c.getDeclaredField(name);f.setAccessible(true);return f;
         }catch(NoSuchFieldException ignored){ }
         throw new NoSuchFieldException(name);
+    }
+    private void safe(Runnable action){
+        if(disabled)return;
+        try{action.run();}catch(Throwable error){
+            disabled=true;Log.e(TAG,"Native network integration disabled after failure",error);
+            for(NativeSpeed speed:new ArrayList<>(views.values()))speed.stop();
+        }
     }
     private void refreshController(Object controller){
         try {
@@ -108,19 +119,35 @@ final class NetworkSpeedHooks {
             NativeSpeed speed=new NativeSpeed(view,content);views.put(view,speed);
             ContentObserver observer=new ContentObserver(main){
                 @Override public void onChange(boolean selfChange){
+                    if(disabled)return;
+                    safe(()->{
+                    boolean old=StatusConfig.bool(config,"network_enabled");
                     config=StatusConfig.read(view.getContext());
-                    for(Object controller:new ArrayList<>(controllers.keySet()))refreshController(controller);
+                    if(old!=StatusConfig.bool(config,"network_enabled"))
+                        for(Object controller:new ArrayList<>(controllers.keySet()))refreshController(controller);
                     for(NativeSpeed active:new ArrayList<>(views.values()))active.reload();
+                    });
                 }
             };
-            view.getContext().getContentResolver().registerContentObserver(RuleStore.CONFIG_URI,false,observer);
+            final boolean[] observing={false};
             view.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
-                @Override public void onViewAttachedToWindow(View v){speed.reload();}
+                @Override public void onViewAttachedToWindow(View v){safe(()->{
+                    if(!observing[0]){view.getContext().getContentResolver()
+                            .registerContentObserver(RuleStore.CONFIG_URI,false,observer);observing[0]=true;}
+                    speed.reload();
+                });}
                 @Override public void onViewDetachedFromWindow(View v){
-                    speed.stop();views.remove(view);
-                    view.getContext().getContentResolver().unregisterContentObserver(observer);
+                    safe(()->{
+                        speed.stop();
+                        if(observing[0]){view.getContext().getContentResolver()
+                                .unregisterContentObserver(observer);observing[0]=false;}
+                    });
                 }
             });
+            if(view.isAttachedToWindow()){
+                view.getContext().getContentResolver()
+                        .registerContentObserver(RuleStore.CONFIG_URI,false,observer);observing[0]=true;
+            }
             config=StatusConfig.read(view.getContext());speed.reload();
         }catch(Throwable error){Log.w(TAG,"Cannot bind native network text",error);}
     }
@@ -133,10 +160,10 @@ final class NetworkSpeedHooks {
         private String styledFor;
         private long lastAt,rx,tx;
         private double down,up;
-        private final Runnable tick=new Runnable(){@Override public void run(){
+        private final Runnable tick=new Runnable(){@Override public void run(){safe(()->{
             if(!view.isAttachedToWindow() || !StatusConfig.bool(config,"network_enabled"))return;
             sample();render();schedule();
-        }};
+        });}};
         NativeSpeed(View view,TextView text){this.view=view;this.text=text;
             originalTextPx=text.getTextSize();originalTypeface=text.getTypeface();}
         void stop(){main.removeCallbacks(tick);}
