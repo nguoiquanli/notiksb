@@ -1375,7 +1375,6 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         LinearLayout banner = row();
         banner.setPadding(dp(14), dp(12), dp(12), dp(12));
         banner.setBackground(shape(surface,20,border));
-        banner.setElevation(dp(10));
         TextView message = text("Khởi động lại System UI để áp dụng thay đổi", 13,
                 primary, true);
         banner.addView(message, new LinearLayout.LayoutParams(0, -2, 1));
@@ -1386,20 +1385,43 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
             restartSystemUi();
         });
         banner.addView(restart);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.setMargins(dp(18), dp(10), dp(18), dp(10));
-        restartArea.addView(banner, lp);
+        addFloatingBanner(banner);
     }
     private void addBottomBanner(String message,String action,Runnable click){
         LinearLayout banner=row();banner.setGravity(Gravity.CENTER_VERTICAL);
         banner.setPadding(dp(14),dp(10),dp(12),dp(10));
         banner.setBackground(shape(surface,20,border));
-        banner.setElevation(dp(10));
         banner.addView(text(message,13,primary,true),new LinearLayout.LayoutParams(0,-2,1));
         if(action!=null){MaterialButton button=new MaterialButton(this);
             button.setText(t(action));button.setOnClickListener(v->click.run());banner.addView(button);}
-        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
-        lp.setMargins(dp(18),dp(10),dp(18),dp(10));restartArea.addView(banner,lp);
+        addFloatingBanner(banner);
+    }
+    private void addFloatingBanner(LinearLayout banner){
+        android.widget.FrameLayout holder=new android.widget.FrameLayout(this);
+        final int space=dp(16),radius=dp(20);
+        holder.setPadding(space,space,space,space+dp(2));
+        holder.setClipChildren(false);
+        holder.setLayerType(View.LAYER_TYPE_SOFTWARE,null);
+        holder.setBackground(new android.graphics.drawable.Drawable(){
+            private final android.graphics.Paint paint=new android.graphics.Paint(
+                    android.graphics.Paint.ANTI_ALIAS_FLAG);
+            @Override public void draw(android.graphics.Canvas canvas){
+                android.graphics.Rect b=getBounds();
+                paint.setColor(surface);
+                paint.setShadowLayer(dp(11),0,dp(4),0xA6000000);
+                canvas.drawRoundRect(new android.graphics.RectF(b.left+space,b.top+space,
+                        b.right-space,b.bottom-space-dp(2)),radius,radius,paint);
+                paint.clearShadowLayer();
+            }
+            @Override public void setAlpha(int alpha){paint.setAlpha(alpha);invalidateSelf();}
+            @Override public void setColorFilter(android.graphics.ColorFilter colorFilter){
+                paint.setColorFilter(colorFilter);invalidateSelf();}
+            @Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
+        });
+        holder.addView(banner,new android.widget.FrameLayout.LayoutParams(-1,-2));
+        LinearLayout.LayoutParams layout=new LinearLayout.LayoutParams(-1,-2);
+        layout.setMargins(dp(2),0,dp(2),0);
+        restartArea.addView(holder,layout);
     }
     private void openAccessibilitySettings(){
         android.content.ComponentName service=new android.content.ComponentName(this,ProgressAccessService.class);
