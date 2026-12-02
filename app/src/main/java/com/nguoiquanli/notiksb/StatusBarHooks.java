@@ -620,8 +620,11 @@ final class StatusBarHooks {
         if(battery.getScaleX()!=1f)battery.setScaleX(1f);
         if(battery.getScaleY()!=1f)battery.setScaleY(1f);
         SamsungBatteryArtwork artwork=batteryArtworks.get(battery);
+        // Some builds put every system icon in a single ComposeView. Never blank that host.
+        boolean sharedCompose=battery.getClass().getName().contains("Compose")
+                && battery.getWidth()>dp(bar.getContext(),64);
         if(width==24 && height==14 || battery.getVisibility()!=View.VISIBLE
-                || !bar.isAttachedToWindow()){
+                || !bar.isAttachedToWindow() || sharedCompose){
             if(battery.getAlpha()!=1f)battery.setAlpha(1f);
             if(artwork!=null){bar.getOverlay().remove(artwork);batteryArtworks.remove(battery);}
             return;
@@ -649,8 +652,9 @@ final class StatusBarHooks {
 
     private void positionRightChildren(View bar,ViewGroup group,View battery,int row,int direction) {
         scaleBattery(bar,battery);
-        int batteryWidth=dp(bar.getContext(),StatusConfig.number(config,
-                StatusConfig.BATTERY_WIDTH,24,12,52));
+        int batteryWidth=batteryArtworks.containsKey(battery)
+                ?dp(bar.getContext(),StatusConfig.number(config,StatusConfig.BATTERY_WIDTH,24,12,52))
+                :Math.max(1,battery.getWidth());
         java.util.ArrayList<View> items=new java.util.ArrayList<>();
         collectStatusItems(group,battery,items);
         if(items.isEmpty()) {
