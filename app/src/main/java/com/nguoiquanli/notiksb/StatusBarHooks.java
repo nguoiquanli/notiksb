@@ -1,15 +1,7 @@
 package com.nguoiquanli.notiksb;
 
 import android.content.Context;
-import android.content.Intent;
-import android.content.IntentFilter;
 import android.database.ContentObserver;
-import android.graphics.Canvas;
-import android.graphics.Color;
-import android.graphics.Paint;
-import android.graphics.Rect;
-import android.graphics.RectF;
-import android.graphics.drawable.Drawable;
 import android.hardware.display.DisplayManager;
 import android.os.Handler;
 import android.os.Looper;
@@ -42,7 +34,7 @@ final class StatusBarHooks {
     private final WeakHashMap<View, Integer> nativeCounts = new WeakHashMap<>();
     private final WeakHashMap<View,Boolean> adjustedMediaIcons = new WeakHashMap<>();
     private final WeakHashMap<TextView,android.graphics.Typeface> clockFaces = new WeakHashMap<>();
-    private final WeakHashMap<View,BatteryArtwork> batteryArtworks = new WeakHashMap<>();
+    private final WeakHashMap<View,int[]> nativeBatterySizes = new WeakHashMap<>();
     private final ThreadLocal<Boolean> writingClock = ThreadLocal.withInitial(() -> false);
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile Map<String,String> config = java.util.Collections.emptyMap();
@@ -625,108 +617,24 @@ final class StatusBarHooks {
         if(battery.getWidth()<=0 || battery.getHeight()<=0)return;
         int width=StatusConfig.number(config,StatusConfig.BATTERY_WIDTH,24,12,52);
         int height=StatusConfig.number(config,StatusConfig.BATTERY_HEIGHT,14,8,30);
-        // Scaling the OEM view also stretches its percentage, charging glyph and battery cap.
-        // Draw a separately sized outline over the native view, keeping strokes and text fixed.
+        // Keep Samsung's original drawable and Compose content. A view transform stretches
+        // the battery cap, charge symbol and percentage together, so change its constraints.
         if(battery.getScaleX()!=1f)battery.setScaleX(1f);
         if(battery.getScaleY()!=1f)battery.setScaleY(1f);
-        BatteryArtwork artwork=batteryArtworks.get(battery);
-        if(width==24 && height==14 || battery.getVisibility()!=View.VISIBLE || !bar.isAttachedToWindow()){
-            if(battery.getAlpha()!=1f)battery.setAlpha(1f);
-            if(artwork!=null){bar.getOverlay().remove(artwork);batteryArtworks.remove(battery);}
-            return;
+        if(battery.getAlpha()!=1f)battery.setAlpha(1f);
+        ViewGroup.LayoutParams params=battery.getLayoutParams();
+        if(params==null)return;
+        int[] natural=nativeBatterySizes.get(battery);
+        if(natural==null){natural=new int[]{params.width,params.height};nativeBatterySizes.put(battery,natural);}
+        int targetWidth=width==24?natural[0]:dp(bar.getContext(),width);
+        int targetHeight=height==14?natural[1]:dp(bar.getContext(),height);
+        if(params.width!=targetWidth || params.height!=targetHeight){
+            params.width=targetWidth;
+            params.height=targetHeight;
+            battery.setLayoutParams(params);
         }
-        if(artwork==null){artwork=new BatteryArtwork(bar.getContext());
-            batteryArtworks.put(battery,artwork);bar.getOverlay().add(artwork);}
-        TextView clock=findClock(bar);
-        int color=clock==null?Color.WHITE:clock.getCurrentTextColor();
-        int[] batteryLocation=new int[2],barLocation=new int[2];
-        battery.getLocationOnScreen(batteryLocation);bar.getLocationOnScreen(barLocation);
-        int w=dp(bar.getContext(),width),h=dp(bar.getContext(),height);
-        int right=batteryLocation[0]-barLocation[0]+battery.getWidth();
-        int center=batteryLocation[1]-barLocation[1]+battery.getHeight()/2;
-        Rect bounds=artwork.getBounds();
-        if(bounds.left!=right-w || bounds.top!=center-h/2 || bounds.right!=right
-                || bounds.bottom!=center+(h+1)/2)
-            artwork.setBounds(right-w,center-h/2,right,center+(h+1)/2);
-        artwork.refresh(color);
-        if(battery.getAlpha()!=0f)battery.setAlpha(0f);
     }
 
-    private static final class BatteryArtwork extends Drawable {
-        private final Context context;
-        private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF shell=new RectF(),fill=new RectF();
-        private int color=Color.WHITE,percent=100;
-        private boolean charging;
-        private long lastRead;
-        BatteryArtwork(Context context){this.context=context.getApplicationContext();}
-        void refresh(int textColor){
-            boolean changed=color!=textColor;
-            color=textColor;
-            long now=android.os.SystemClock.uptimeMillis();
-            if(now-lastRead>1000 || lastRead==0){
-                lastRead=now;
-                try{
-                    Intent battery=context.registerReceiver(null,new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-                    if(battery!=null){
-                        int oldPercent=percent;boolean oldCharging=charging;
-                        int level=battery.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL,100);
-                        int scale=battery.getIntExtra(android.os.BatteryManager.EXTRA_SCALE,100);
-                        percent=Math.max(0,Math.min(100,scale>0?100*level/scale:level));
-                        int state=battery.getIntExtra(android.os.BatteryManager.EXTRA_STATUS,0);
-                        charging=state==android.os.BatteryManager.BATTERY_STATUS_CHARGING
-                                || state==android.os.BatteryManager.BATTERY_STATUS_FULL;
-                        changed|=oldPercent!=percent || oldCharging!=charging;
-                    }
-                }catch(Exception ignored) { }
-            }
-            if(changed)invalidateSelf();
-        }
-        @Override public void draw(Canvas canvas){
-            Rect b=getBounds();if(b.isEmpty())return;
-            float density=context.getResources().getDisplayMetrics().density;
-            float cap=Math.min(2.5f*density,b.width()*0.10f);
-            float stroke=Math.max(density,b.height()*0.09f);
-            float r=Math.min(3.5f*density,b.height()*0.25f);
-            shell.set(b.left+stroke/2,b.top+stroke/2,b.right-cap-stroke/2,b.bottom-stroke/2);
-            paint.setColor(color);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(stroke);
-            canvas.drawRoundRect(shell,r,r,paint);
-            paint.setStyle(Paint.Style.FILL);
-            canvas.drawRoundRect(b.right-cap,b.centerY()-b.height()*0.16f,b.right,b.centerY()+b.height()*0.16f,
-                    Math.min(cap/2,density),Math.min(cap/2,density),paint);
-            float inset=stroke+Math.max(density,b.height()*0.08f);
-            float available=Math.max(0,shell.width()-2*inset);
-            fill.set(shell.left+inset,shell.top+inset,
-                    shell.left+inset+available*percent/100f,shell.bottom-inset);
-            paint.setAlpha(100);canvas.drawRoundRect(fill,Math.min(r,fill.height()/2),Math.min(r,fill.height()/2),paint);
-            paint.setAlpha(255);
-            float contentWidth=shell.width();
-            boolean showPercent=contentWidth>=18*density;
-            if(charging){
-                float x=showPercent?shell.left+contentWidth*0.20f:shell.centerX();
-                float y=shell.centerY(),size=Math.min(shell.height()*0.55f,contentWidth*(showPercent?0.22f:0.40f));
-                android.graphics.Path bolt=new android.graphics.Path();
-                bolt.moveTo(x+size*0.05f,y-size*0.57f);bolt.lineTo(x-size*0.34f,y+size*0.02f);
-                bolt.lineTo(x-size*0.02f,y+size*0.02f);bolt.lineTo(x-size*0.12f,y+size*0.57f);
-                bolt.lineTo(x+size*0.34f,y-size*0.09f);bolt.lineTo(x+size*0.02f,y-size*0.09f);
-                bolt.close();canvas.drawPath(bolt,paint);
-            }
-            if(showPercent){
-                paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));
-                paint.setTextAlign(Paint.Align.CENTER);
-                paint.setTextSize(Math.min(10*density,shell.height()*0.68f));
-                String label=Integer.toString(percent);
-                float textWidth=contentWidth*(charging?0.65f:1f)-3*stroke;
-                while(paint.measureText(label)>textWidth && paint.getTextSize()>5*density)
-                    paint.setTextSize(paint.getTextSize()-density/2);
-                canvas.drawText(label,shell.centerX()+(charging?contentWidth*0.14f:0f),
-                        shell.centerY()-(paint.ascent()+paint.descent())/2,paint);
-            }
-        }
-        @Override public void setAlpha(int alpha){paint.setAlpha(alpha);invalidateSelf();}
-        @Override public void setColorFilter(android.graphics.ColorFilter filter){paint.setColorFilter(filter);invalidateSelf();}
-        @Override public int getOpacity(){return android.graphics.PixelFormat.TRANSLUCENT;}
-    }
     private void positionRightChildren(View bar,ViewGroup group,View battery,int row,int direction) {
         int batteryWidth=Math.max(1,battery.getWidth());
         scaleBattery(bar,battery);
@@ -748,15 +656,10 @@ final class StatusBarHooks {
                 anchor=x-groupX+occupiedBounds(battery)[1];
         }
         int totalUpper=0,totalLower=0;
-        int configuredBatteryWidth=dp(bar.getContext(),StatusConfig.number(config,
-                StatusConfig.BATTERY_WIDTH,24,12,52));
         for(View item:items) {
             int[] bounds=occupiedBounds(item);
             int width=Math.max(1,bounds[1]-bounds[0]);
             boolean isBattery=item==battery || isAncestor(item,battery);
-            if(isBattery && (StatusConfig.number(config,StatusConfig.BATTERY_WIDTH,24,12,52)!=24
-                    || StatusConfig.number(config,StatusConfig.BATTERY_HEIGHT,14,8,30)!=14))
-                width=configuredBatteryWidth;
             if(rightEnabled("right_"+(isBattery?"battery":iconSlot(item)),isBattery))totalLower+=width;
             else totalUpper+=width;
         }
@@ -777,15 +680,12 @@ final class StatusBarHooks {
             int origin=baseLeft(item,group);
             if(origin==Integer.MIN_VALUE)continue;
             int[] bounds=occupiedBounds(item);
-            int nativeWidth=Math.max(1,bounds[1]-bounds[0]);
+            int width=Math.max(1,bounds[1]-bounds[0]);
             boolean isBattery=item==battery || isAncestor(item,battery);
-            int width=isBattery && (StatusConfig.number(config,StatusConfig.BATTERY_WIDTH,24,12,52)!=24
-                    || StatusConfig.number(config,StatusConfig.BATTERY_HEIGHT,14,8,30)!=14)
-                    ?configuredBatteryWidth:nativeWidth;
             boolean down=rightEnabled("right_"+(isBattery?"battery":iconSlot(item)),isBattery);
             if(isBattery && gapNeeded){if(down)lower+=batteryGap;else upper+=batteryGap;}
             int x=down?lower:upper;
-            float shift=x-origin-bounds[0]+(isBattery?width-nativeWidth:0);
+            float shift=x-origin-bounds[0];
             float y=(down?1:-1)*direction*row;
             if(item.getTranslationX()!=shift)item.setTranslationX(shift);
             if(item.getTranslationY()!=y)item.setTranslationY(y);
