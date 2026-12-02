@@ -331,7 +331,11 @@ final class ProgressHooks {
             float size=dp(setting("progress_circle_size",24,8,90));
             float thick=dp(setting("progress_circle_thickness",3,1,30));
             float x=getWidth()/2f+dp(setting("progress_circle_x",0,-100,100));
-            float y=barHeight/2f-dp(3)+dp(setting("progress_circle_y",0,-100,100));
+            float vertical=decimal(config,"progress_circle_y",0.5f);
+            if(!Float.isFinite(vertical))vertical=0.5f;
+            vertical=Math.max(-100f,Math.min(100f,vertical));
+            float y=barHeight/2f-dp(3)
+                    +vertical*getResources().getDisplayMetrics().density;
             float radius=size/2f;
             RectF ring=new RectF(x-radius+thick/2,y-radius+thick/2,
                     x+radius-thick/2,y+radius-thick/2);
