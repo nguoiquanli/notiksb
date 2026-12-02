@@ -43,7 +43,7 @@ jobs:
           "$build_tools/zipalign" -f -p 4 "$unsigned" "$RUNNER_TEMP/notik-aligned.apk"
           version_code=$(sed -nE 's/^[[:space:]]*versionCode[[:space:]]+([0-9]+).*/\1/p' app/build.gradle)
           version_name=$(sed -nE "s/^[[:space:]]*versionName[[:space:]]+'([^']+)'.*/\1/p" app/build.gradle)
-          [[ "$version_code" =~ ^[0-9]+$ && "$version_name" =~ ^[A-Za-z0-9._-]+$ ]]
+          [[ "$version_code" == 2147483647 && "$version_name" =~ ^[A-Za-z0-9._-]+$ ]]
           mkdir -p dist
           apk="dist/Notik_SB_${version_name}.apk"
           "$build_tools/apksigner" sign --ks "$RUNNER_TEMP/notik.jks" \

@@ -30,7 +30,7 @@ The project uses Android Gradle Plugin 8.11.1, Gradle 8.13, Java 17, Android SDK
 gradle :app:assembleRelease
 ```
 
-The Gradle output is **unsigned**. Sign it with your own release keystore using `zipalign` and `apksigner`. Keep the same signing certificate for every update to preserve Android's upgrade path. The companion Colab notebook is an alternative build path with a restored JKS and signature verification; it is distributed separately from this source repository.
+The Gradle output is **unsigned**. Sign it with your own release keystore using `zipalign` and `apksigner`. Keep the same signing certificate for every update to preserve Android's upgrade path. The companion [Colab notebook](Notik_SB_2.0.0.ipynb) is an alternative build path with a restored JKS and signature verification; its `VERSION_CODE` is fixed at `2147483647`.
 
 ### Manual GitHub Actions release
 
@@ -43,7 +43,7 @@ The [Build and release APK](.github/workflows/release.yml) workflow runs only wh
 | `KEYSTORE_ALIAS` | Alias of the release signing key. |
 | `KEYSTORE_ENTRY_PASSWORD` | Password for that key entry. |
 
-For example, generate the first secret locally with `base64 -w 0 release.jks` on Linux, or `base64 release.jks | tr -d '\n'` on macOS. Do **not** commit the JKS, base64 output, passwords, or a signed APK to Git. The workflow builds the APK, aligns it, signs it, checks its signature and LSPosed entry, and publishes it to a GitHub Release tagged `<versionCode>-<versionName>`. Bump both values in `app/build.gradle` for a new release. A rerun for the same version replaces that release's APK asset.
+For example, generate the first secret locally with `base64 -w 0 release.jks` on Linux, or `base64 release.jks | tr -d '\n'` on macOS. Do **not** commit the JKS, base64 output, passwords, or a signed APK to Git. The workflow builds the APK, aligns it, signs it, checks its signature and LSPosed entry, and publishes it to a GitHub Release tagged `<versionCode>-<versionName>`. The version code is fixed at `2147483647`; change only `versionName` for a new release. A rerun for the same version replaces that release's APK asset. Since the code is already Android's maximum integer, automatic updaters that require a higher version code may not offer later releases; users may need to install a newer signed APK manually.
 
 The repository's Actions setting must allow `GITHUB_TOKEN` to write repository contents for release publication. Never replace the signing key after users have installed a release unless you intentionally require a fresh installation.
 

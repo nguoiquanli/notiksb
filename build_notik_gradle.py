@@ -15,6 +15,7 @@ from keystore_utils import preflight_keystore
 GRADLE_VERSION = "8.13"
 GRADLE_SHA256 = "20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78"
 ENTRY = "com.nguoiquanli.notiksb.Hooks"
+FIXED_VERSION_CODE = 2147483647
 
 
 def run(args, *, cwd=None, env=None):
@@ -47,8 +48,8 @@ def gradle_executable(work):
 def build_module(project, destination, toolchain_info, keystore, alias, store_pass,
                  key_pass, store_type, version_code, version_name):
     project, destination, keystore = (Path(x).resolve() for x in (project, destination, keystore))
-    if not isinstance(version_code, int) or not 1 <= version_code <= 2147483647:
-        raise ValueError("VERSION_CODE phải từ 1 đến 2147483647")
+    if version_code != FIXED_VERSION_CODE:
+        raise ValueError("VERSION_CODE cố định là 2147483647")
     if not isinstance(version_name, str) or not re.fullmatch(r"[A-Za-z0-9._-]+", version_name):
         raise ValueError("VERSION_NAME chỉ gồm chữ, số, dấu chấm, gạch dưới hoặc gạch ngang")
     work = project.parent
