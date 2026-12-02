@@ -701,21 +701,26 @@ final class StatusBarHooks {
             paint.setAlpha(100);canvas.drawRoundRect(fill,Math.min(r,fill.height()/2),Math.min(r,fill.height()/2),paint);
             paint.setAlpha(255);
             float contentWidth=shell.width();
+            boolean showPercent=contentWidth>=18*density;
             if(charging){
-                float x=shell.centerX(),y=shell.centerY(),size=Math.min(shell.height()*0.66f,contentWidth*0.40f);
+                float x=showPercent?shell.left+contentWidth*0.20f:shell.centerX();
+                float y=shell.centerY(),size=Math.min(shell.height()*0.55f,contentWidth*(showPercent?0.22f:0.40f));
                 android.graphics.Path bolt=new android.graphics.Path();
                 bolt.moveTo(x+size*0.05f,y-size*0.57f);bolt.lineTo(x-size*0.34f,y+size*0.02f);
                 bolt.lineTo(x-size*0.02f,y+size*0.02f);bolt.lineTo(x-size*0.12f,y+size*0.57f);
                 bolt.lineTo(x+size*0.34f,y-size*0.09f);bolt.lineTo(x+size*0.02f,y-size*0.09f);
                 bolt.close();canvas.drawPath(bolt,paint);
-            }else if(contentWidth>=18*density){
+            }
+            if(showPercent){
                 paint.setTypeface(android.graphics.Typeface.create("sans-serif-medium",android.graphics.Typeface.NORMAL));
                 paint.setTextAlign(Paint.Align.CENTER);
                 paint.setTextSize(Math.min(10*density,shell.height()*0.68f));
                 String label=Integer.toString(percent);
-                while(paint.measureText(label)>contentWidth-3*stroke && paint.getTextSize()>5*density)
+                float textWidth=contentWidth*(charging?0.65f:1f)-3*stroke;
+                while(paint.measureText(label)>textWidth && paint.getTextSize()>5*density)
                     paint.setTextSize(paint.getTextSize()-density/2);
-                canvas.drawText(label,shell.centerX(),shell.centerY()-(paint.ascent()+paint.descent())/2,paint);
+                canvas.drawText(label,shell.centerX()+(charging?contentWidth*0.14f:0f),
+                        shell.centerY()-(paint.ascent()+paint.descent())/2,paint);
             }
         }
         @Override public void setAlpha(int alpha){paint.setAlpha(alpha);invalidateSelf();}
