@@ -1355,7 +1355,7 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         if (restartArea == null) return;
         restartArea.removeAllViews();
         if(appSettings){restartArea.setVisibility(View.GONE);return;}
-        boolean pending = statusPage!=8 && restartPrefs().getBoolean("restart_pending", false);
+        boolean pending = restartPrefs().getBoolean("restart_pending", false);
         boolean accessNeeded=StatusConfig.prefs(this).getBoolean("progress_enabled",false)
                 && StatusConfig.prefs(this).getBoolean("progress_lockscreen",false)
                 && !scopeActive
