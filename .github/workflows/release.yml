@@ -2,12 +2,16 @@ name: Build and release APK
 
 on:
   workflow_dispatch:
+  push:
+    branches: [main]
+
 
 permissions:
   contents: write
 
 jobs:
   release:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[release]')
     runs-on: ubuntu-latest
     steps:
       - name: Configure Git SHA-256 checkout
