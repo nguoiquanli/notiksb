@@ -32,7 +32,6 @@ final class UiStrings {
             {"Vuốt điều chỉnh độ sáng","Swipe to adjust brightness"},
             {"Chạm hai lần để tắt màn hình","Double tap to turn off screen"},
             {"Bật thanh trạng thái đôi","Enable dual status bar"},
-            {"Đổi dấu âm hoặc dương","Toggle negative or positive sign"},
             {"Áp dụng bên trái","Enable left side"},{"Áp dụng bên phải","Enable right side"},
             {"Đồng hồ","Clock"},{"Ngày","Date"},{"Biểu tượng thông báo","Notification icons"},
             {"Khác","Other"},{"Nội dung ở hàng trên của thanh trạng thái.","Content on the upper status bar row."},

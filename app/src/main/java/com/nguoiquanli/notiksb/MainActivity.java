@@ -1104,12 +1104,11 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         String current=StatusConfig.prefs(this).getString(key,def);
         edit.setText(decimalOffset?current.replace('.',','):current);
         if(numeric)edit.setInputType(InputType.TYPE_CLASS_NUMBER
-                |(!decimalOffset&&(key.equals("network_padding")||key.equals("network_line_gap"))
-                ?InputType.TYPE_NUMBER_FLAG_SIGNED:0)
-                |(decimalOffset?InputType.TYPE_NUMBER_FLAG_DECIMAL:0));
+                |(decimalOffset||key.equals("network_padding")||key.equals("network_line_gap")
+                ?InputType.TYPE_NUMBER_FLAG_SIGNED:0));
         if(decimalOffset){
             edit.setKeyListener(android.text.method.DigitsKeyListener.getInstance("0123456789,.-"));
-            edit.setRawInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_DECIMAL);
+            edit.setRawInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_SIGNED);
             edit.setImeHintLocales(new android.os.LocaleList(Locale.forLanguageTag("vi-VN")));
             edit.addTextChangedListener(new TextWatcher(){
                 private boolean changing;
@@ -1148,17 +1147,6 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         if(numeric) {
             LinearLayout control=row();control.setGravity(Gravity.CENTER_VERTICAL);
             control.addView(edit,new LinearLayout.LayoutParams(0,-2,1));
-            if(decimalOffset){
-                TextView sign=text("±",20,accent,true);
-                sign.setGravity(Gravity.CENTER);sign.setBackground(ripple(24));
-                sign.setContentDescription(t("Đổi dấu âm hoặc dương"));
-                sign.setOnClickListener(v->{
-                    String value=edit.getText().toString();
-                    edit.setText(value.startsWith("-")?value.substring(1):"-"+value);
-                    edit.setSelection(edit.length());
-                });
-                control.addView(sign,new LinearLayout.LayoutParams(dp(48),dp(48)));
-            }
             ImageView reset=new ImageView(this);
             reset.setImageResource(getResources().getIdentifier("notik_reset","drawable",getPackageName()));
             reset.setColorFilter(accent);
