@@ -131,7 +131,7 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         getWindow().setNavigationBarColor(background);
         getWindow().setNavigationBarContrastEnforced(false);
         getWindow().getDecorView().setBackgroundColor(background);
-        LinearLayout root = column();
+        android.widget.FrameLayout root = new android.widget.FrameLayout(this);
         root.setBackgroundColor(background);
         root.setOnApplyWindowInsetsListener((view,insets)->{
             boolean now=insets.isVisible(android.view.WindowInsets.Type.ime());
@@ -140,9 +140,11 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
             imeVisible=now;
             return view.onApplyWindowInsets(insets);
         });
+        LinearLayout page=column();
+        root.addView(page,new android.widget.FrameLayout.LayoutParams(-1,-1));
         headerArea=column();
         headerArea.setPadding(dp(18),dp(30),dp(18),0);
-        root.addView(headerArea,new LinearLayout.LayoutParams(-1,-2));
+        page.addView(headerArea,new LinearLayout.LayoutParams(-1,-2));
         scroll = new ScrollView(this);
         scroll.setFillViewport(true);
         scroll.setBackgroundColor(background);
@@ -150,14 +152,26 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(18), dp(15), dp(18), dp(25));
         scroll.addView(content);
-        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        LinearLayout floatingFooter=column();
+        floatingFooter.setBackgroundColor(Color.TRANSPARENT);
+        android.widget.FrameLayout.LayoutParams footerParams=
+                new android.widget.FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM);
+        root.addView(floatingFooter,footerParams);
+        floatingFooter.addOnLayoutChangeListener((view,l,t,r,b,ol,ot,or_,ob)->{
+            int bottom=b-t;
+            if(scroll.getPaddingBottom()!=bottom){
+                scroll.setPadding(0,0,0,bottom);
+                scroll.setClipToPadding(false);
+            }
+        });
         restartArea = column();
-        restartArea.setBackgroundColor(background);
-        root.addView(restartArea, new LinearLayout.LayoutParams(-1, -2));
+        restartArea.setBackgroundColor(Color.TRANSPARENT);
+        floatingFooter.addView(restartArea, new LinearLayout.LayoutParams(-1, -2));
         navigation = row();
         navigation.setPadding(dp(12), dp(9), dp(12), dp(9));
         navigation.setBackground(shape(surface,28,0));
-        root.addView(navigation, new LinearLayout.LayoutParams(-1, dp(72)));
+        floatingFooter.addView(navigation, new LinearLayout.LayoutParams(-1, dp(72)));
         // Activity decor already fits system windows. Adding those insets a second time
         // shifts the entire page and the navigation rail on Samsung devices.
         setContentView(root);
