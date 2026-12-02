@@ -29,6 +29,7 @@ final class NetworkSpeedHooks {
     private final WeakHashMap<Object,Boolean> controllers=new WeakHashMap<>();
     private volatile Map<String,String> config=java.util.Collections.emptyMap();
     private volatile boolean disabled;
+    private boolean observing;
 
     NetworkSpeedHooks(XposedModule module){this.module=module;}
 
@@ -40,6 +41,20 @@ final class NetworkSpeedHooks {
                     .intercept(chain->{Object result=chain.proceed();Context context=(Context)chain.getThisObject();
                         main.post(()->safe(()->{
                             config=StatusConfig.read(context);
+                            if(!observing){
+                                observing=true;
+                                context.getContentResolver().registerContentObserver(RuleStore.CONFIG_URI,false,
+                                        new ContentObserver(main){@Override public void onChange(boolean selfChange){
+                                            safe(()->{
+                                                boolean old=StatusConfig.bool(config,"network_enabled");
+                                                config=StatusConfig.read(context);
+                                                if(old!=StatusConfig.bool(config,"network_enabled"))
+                                                    for(Object controller:new ArrayList<>(controllers.keySet()))
+                                                        refreshController(controller);
+                                                for(NativeSpeed active:new ArrayList<>(views.values()))active.reload();
+                                            });
+                                        }});
+                            }
                             for(Object controller:new ArrayList<>(controllers.keySet()))refreshController(controller);
                         }));return result;});
         }catch(Throwable error){Log.w(TAG,"SystemUI ready callback unavailable",error);}
@@ -120,37 +135,10 @@ final class NetworkSpeedHooks {
             TextView content=(TextView)field(view.getClass(),"mContentView").get(view);
             if(content==null)return;
             NativeSpeed speed=new NativeSpeed(view,content);views.put(view,speed);
-            ContentObserver observer=new ContentObserver(main){
-                @Override public void onChange(boolean selfChange){
-                    if(disabled)return;
-                    safe(()->{
-                    boolean old=StatusConfig.bool(config,"network_enabled");
-                    config=StatusConfig.read(view.getContext());
-                    if(old!=StatusConfig.bool(config,"network_enabled"))
-                        for(Object controller:new ArrayList<>(controllers.keySet()))refreshController(controller);
-                    for(NativeSpeed active:new ArrayList<>(views.values()))active.reload();
-                    });
-                }
-            };
-            final boolean[] observing={false};
             view.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
-                @Override public void onViewAttachedToWindow(View v){safe(()->{
-                    if(!observing[0]){view.getContext().getContentResolver()
-                            .registerContentObserver(RuleStore.CONFIG_URI,false,observer);observing[0]=true;}
-                    speed.reload();
-                });}
-                @Override public void onViewDetachedFromWindow(View v){
-                    safe(()->{
-                        speed.stop();
-                        if(observing[0]){view.getContext().getContentResolver()
-                                .unregisterContentObserver(observer);observing[0]=false;}
-                    });
-                }
+                @Override public void onViewAttachedToWindow(View v){safe(speed::reload);}
+                @Override public void onViewDetachedFromWindow(View v){safe(speed::stop);}
             });
-            if(view.isAttachedToWindow()){
-                view.getContext().getContentResolver()
-                        .registerContentObserver(RuleStore.CONFIG_URI,false,observer);observing[0]=true;
-            }
             config=StatusConfig.read(view.getContext());speed.reload();
         }catch(Throwable error){Log.w(TAG,"Cannot bind native network text",error);}
     }
