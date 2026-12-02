@@ -120,16 +120,17 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         DynamicColors.applyToActivityIfAvailable(this);
         boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK)
                 == Configuration.UI_MODE_NIGHT_YES;
-        background=themeColor(com.google.android.material.R.attr.colorSurface, dark?0xFF141218:0xFFFFF7FB);
-        surface=themeColor(com.google.android.material.R.attr.colorSurfaceContainer, dark?0xFF211F26:0xFFFFFFFF);
+        background=themeColor(com.google.android.material.R.attr.colorSurfaceContainerLow, dark?0xFF1D1B20:0xFFF7F2F8);
+        surface=themeColor(com.google.android.material.R.attr.colorSurfaceContainerHigh, dark?0xFF2B2930:0xFFFFFFFF);
         primary=themeColor(com.google.android.material.R.attr.colorOnSurface, dark?0xFFE6E0E9:0xFF1D1B20);
         secondary=themeColor(com.google.android.material.R.attr.colorOnSurfaceVariant, dark?0xFFCAC4D0:0xFF49454F);
         border=themeColor(com.google.android.material.R.attr.colorOutlineVariant, dark?0xFF49454F:0xFFE7E0EC);
         iconSurface=themeColor(com.google.android.material.R.attr.colorSecondaryContainer, dark?0xFF4A4458:0xFFE8DEF8);
         accent=themeColor(androidx.appcompat.R.attr.colorPrimary, dark?0xFFD0BCFF:0xFF6750A4);
         getWindow().setStatusBarColor(background);
-        getWindow().setNavigationBarColor(surface);
+        getWindow().setNavigationBarColor(background);
         getWindow().setNavigationBarContrastEnforced(false);
+        getWindow().getDecorView().setBackgroundColor(background);
         LinearLayout root = column();
         root.setBackgroundColor(background);
         root.setOnApplyWindowInsetsListener((view,insets)->{
@@ -151,7 +152,7 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         scroll.addView(content);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         restartArea = column();
-        restartArea.setBackgroundColor(Color.TRANSPARENT);
+        restartArea.setBackgroundColor(background);
         root.addView(restartArea, new LinearLayout.LayoutParams(-1, -2));
         navigation = row();
         navigation.setPadding(dp(12), dp(9), dp(12), dp(9));
