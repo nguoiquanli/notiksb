@@ -33,6 +33,16 @@ final class NetworkSpeedHooks {
     NetworkSpeedHooks(XposedModule module){this.module=module;}
 
     void install(ClassLoader loader){
+        try {
+            Class<?> app=Class.forName("com.android.systemui.SystemUIApplication",false,loader);
+            Method ready=app.getDeclaredMethod("onCreate");
+            module.hook(ready).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept(chain->{Object result=chain.proceed();Context context=(Context)chain.getThisObject();
+                        main.post(()->safe(()->{
+                            config=StatusConfig.read(context);
+                            for(Object controller:new ArrayList<>(controllers.keySet()))refreshController(controller);
+                        }));return result;});
+        }catch(Throwable error){Log.w(TAG,"SystemUI ready callback unavailable",error);}
         // SystemUI creates and positions this view only while its own feature flag is enabled.
         try {
             Class<?> rune=Class.forName("com.android.systemui.BasicRune",false,loader);
@@ -49,13 +59,6 @@ final class NetworkSpeedHooks {
             Method enabled=settings.getDeclaredMethod("isShowNetworkSpeedInStatusBar");
             module.hook(enabled).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
                     .intercept(chain->{
-                        if(!disabled && config.isEmpty()){
-                            try {
-                                Object app=Class.forName("android.app.ActivityThread")
-                                        .getDeclaredMethod("currentApplication").invoke(null);
-                                if(app instanceof Context)config=StatusConfig.read((Context)app);
-                            }catch(Throwable ignored){ }
-                        }
                         return !disabled && StatusConfig.bool(config,"network_enabled")?true:chain.proceed();
                     });
         }catch(Throwable error){Log.w(TAG,"Native network setting unavailable",error);}
