@@ -626,16 +626,15 @@ final class StatusBarHooks {
         if(width==24 && height==14 || battery.getVisibility()!=View.VISIBLE
                 || !bar.isAttachedToWindow() || sharedCompose){
             if(battery.getAlpha()!=1f)battery.setAlpha(1f);
-            if(artwork!=null){bar.getOverlay().remove(artwork);batteryArtworks.remove(battery);}
+            if(artwork!=null){bar.getOverlay().remove(artwork);artwork.restore();batteryArtworks.remove(battery);}
             return;
         }
         if(artwork==null){
-            artwork=new SamsungBatteryArtwork(bar.getContext());
+            artwork=SamsungBatteryArtwork.from(findSamsungDrawable(bar));
+            if(artwork==null)return;
             batteryArtworks.put(battery,artwork);
             bar.getOverlay().add(artwork);
         }
-        TextView clock=findClock(bar);
-        int color=clock==null?android.graphics.Color.WHITE:clock.getCurrentTextColor();
         int[] batteryLocation=new int[2],barLocation=new int[2];
         battery.getLocationOnScreen(batteryLocation);
         bar.getLocationOnScreen(barLocation);
@@ -646,8 +645,25 @@ final class StatusBarHooks {
         if(bounds.left!=right-w || bounds.top!=center-h/2 || bounds.right!=right
                 || bounds.bottom!=center+(h+1)/2)
             artwork.setBounds(right-w,center-h/2,right,center+(h+1)/2);
-        artwork.refresh(color);
+        artwork.refresh();
         if(battery.getAlpha()!=0f)battery.setAlpha(0f);
+    }
+
+    private static android.graphics.drawable.Drawable findSamsungDrawable(View bar){
+        View nativeBattery=find(bar,"battery_meter","batterymeterview");
+        if(nativeBattery==null)return null;
+        for(Class<?> type=nativeBattery.getClass();type!=null;type=type.getSuperclass())
+            for(java.lang.reflect.Field field:type.getDeclaredFields()){
+                if(!android.graphics.drawable.Drawable.class.isAssignableFrom(field.getType()))continue;
+                try{
+                    field.setAccessible(true);
+                    Object value=field.get(nativeBattery);
+                    if(value instanceof android.graphics.drawable.Drawable
+                            && value.getClass().getName().contains("SamsungBatteryMeterDrawable"))
+                        return (android.graphics.drawable.Drawable)value;
+                }catch(Throwable ignored){ }
+            }
+        return null;
     }
 
     private void positionRightChildren(View bar,ViewGroup group,View battery,int row,int direction) {
