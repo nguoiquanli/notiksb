@@ -34,6 +34,7 @@ final class StatusBarHooks {
     private final WeakHashMap<View, Integer> nativeCounts = new WeakHashMap<>();
     private final WeakHashMap<View,Boolean> adjustedMediaIcons = new WeakHashMap<>();
     private final WeakHashMap<TextView,android.graphics.Typeface> clockFaces = new WeakHashMap<>();
+    private final WeakHashMap<View,SamsungBatteryArtwork> batteryArtworks = new WeakHashMap<>();
     private final ThreadLocal<Boolean> writingClock = ThreadLocal.withInitial(() -> false);
     private final Handler main = new Handler(Looper.getMainLooper());
     private volatile Map<String,String> config = java.util.Collections.emptyMap();
@@ -616,22 +617,40 @@ final class StatusBarHooks {
         if(battery.getWidth()<=0 || battery.getHeight()<=0)return;
         int width=StatusConfig.number(config,StatusConfig.BATTERY_WIDTH,24,12,52);
         int height=StatusConfig.number(config,StatusConfig.BATTERY_HEIGHT,14,8,30);
-        // Samsung draws this battery inside one Compose view. Independent X/Y transforms
-        // distort its cap and text; keep the original icon and scale both axes equally.
-        float x=dp(bar.getContext(),width)/(float)battery.getWidth();
-        float y=dp(bar.getContext(),height)/(float)battery.getHeight();
-        float scale=width==24 && height==14?1f:width==24?y:height==14?x:
-                (float)Math.sqrt(x*y);
-        scale=Math.max(0.5f,Math.min(2.2f,scale));
-        battery.setPivotX(battery.getWidth());battery.setPivotY(battery.getHeight()/2f);
-        if(Math.abs(battery.getScaleX()-scale)>0.001f)battery.setScaleX(scale);
-        if(Math.abs(battery.getScaleY()-scale)>0.001f)battery.setScaleY(scale);
-        if(battery.getAlpha()!=1f)battery.setAlpha(1f);
+        if(battery.getScaleX()!=1f)battery.setScaleX(1f);
+        if(battery.getScaleY()!=1f)battery.setScaleY(1f);
+        SamsungBatteryArtwork artwork=batteryArtworks.get(battery);
+        if(width==24 && height==14 || battery.getVisibility()!=View.VISIBLE
+                || !bar.isAttachedToWindow()){
+            if(battery.getAlpha()!=1f)battery.setAlpha(1f);
+            if(artwork!=null){bar.getOverlay().remove(artwork);batteryArtworks.remove(battery);}
+            return;
+        }
+        if(artwork==null){
+            artwork=new SamsungBatteryArtwork(bar.getContext());
+            batteryArtworks.put(battery,artwork);
+            bar.getOverlay().add(artwork);
+        }
+        TextView clock=findClock(bar);
+        int color=clock==null?android.graphics.Color.WHITE:clock.getCurrentTextColor();
+        int[] batteryLocation=new int[2],barLocation=new int[2];
+        battery.getLocationOnScreen(batteryLocation);
+        bar.getLocationOnScreen(barLocation);
+        int w=dp(bar.getContext(),width),h=dp(bar.getContext(),height);
+        int right=batteryLocation[0]-barLocation[0]+battery.getWidth();
+        int center=batteryLocation[1]-barLocation[1]+battery.getHeight()/2;
+        android.graphics.Rect bounds=artwork.getBounds();
+        if(bounds.left!=right-w || bounds.top!=center-h/2 || bounds.right!=right
+                || bounds.bottom!=center+(h+1)/2)
+            artwork.setBounds(right-w,center-h/2,right,center+(h+1)/2);
+        artwork.refresh(color);
+        if(battery.getAlpha()!=0f)battery.setAlpha(0f);
     }
 
     private void positionRightChildren(View bar,ViewGroup group,View battery,int row,int direction) {
         scaleBattery(bar,battery);
-        int batteryWidth=Math.max(1,Math.round(battery.getWidth()*battery.getScaleX()));
+        int batteryWidth=dp(bar.getContext(),StatusConfig.number(config,
+                StatusConfig.BATTERY_WIDTH,24,12,52));
         java.util.ArrayList<View> items=new java.util.ArrayList<>();
         collectStatusItems(group,battery,items);
         if(items.isEmpty()) {
@@ -654,7 +673,7 @@ final class StatusBarHooks {
             int[] bounds=occupiedBounds(item);
             int width=Math.max(1,bounds[1]-bounds[0]);
             boolean isBattery=item==battery || isAncestor(item,battery);
-            if(isBattery)width=Math.max(1,Math.round(width*battery.getScaleX()));
+            if(isBattery && batteryArtworks.containsKey(battery))width=batteryWidth;
             if(rightEnabled("right_"+(isBattery?"battery":iconSlot(item)),isBattery))totalLower+=width;
             else totalUpper+=width;
         }
@@ -677,7 +696,7 @@ final class StatusBarHooks {
             int[] bounds=occupiedBounds(item);
             int nativeWidth=Math.max(1,bounds[1]-bounds[0]);
             boolean isBattery=item==battery || isAncestor(item,battery);
-            int width=isBattery?Math.max(1,Math.round(nativeWidth*battery.getScaleX())):nativeWidth;
+            int width=isBattery && batteryArtworks.containsKey(battery)?batteryWidth:nativeWidth;
             boolean down=rightEnabled("right_"+(isBattery?"battery":iconSlot(item)),isBattery);
             if(isBattery && gapNeeded){if(down)lower+=batteryGap;else upper+=batteryGap;}
             int x=down?lower:upper;
