@@ -26,6 +26,13 @@ final class NetworkSpeedHooks {
     private static final String TAG="NotikSB/network";
     private static volatile boolean shadeExpanded;
     static boolean isShadeExpanded(){return shadeExpanded;}
+    private static final WeakHashMap<View,SpeedView> visibleSpeedViews=new WeakHashMap<>();
+    static float visualCenterOnScreen(View bar){
+        SpeedView speed=visibleSpeedViews.get(bar);
+        if(speed!=null && speed.getHeight()>0)return speed.visualCenterOnScreen();
+        int[] location=new int[2];bar.getLocationOnScreen(location);
+        return location[1]+bar.getHeight()/2f;
+    }
     private final WeakHashMap<View,SpeedView> installed=new WeakHashMap<>();
     private final Handler main=new Handler(Looper.getMainLooper());
     private final XposedModule module;
@@ -98,7 +105,8 @@ final class NetworkSpeedHooks {
     private void updateShade(){setShade(panelExpanded||qsExpanded||stateExpanded||windowExpanded);}
     private void initialize(View bar){
         if(!(bar instanceof ViewGroup)||!bar.isAttachedToWindow()||installed.containsKey(bar))return;
-        SpeedView speed=new SpeedView(bar);installed.put(bar,speed);speed.setShadeHidden(shadeOpen);
+        SpeedView speed=new SpeedView(bar);installed.put(bar,speed);
+        visibleSpeedViews.put(bar,speed);speed.setShadeHidden(shadeOpen);
         ((ViewGroup)bar).getOverlay().add(speed);
         Runnable resize=()->{speed.layout(0,0,bar.getWidth(),bar.getHeight());speed.invalidate();};
         bar.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or_,ob)->resize.run());resize.run();
@@ -114,6 +122,7 @@ final class NetworkSpeedHooks {
             public void onViewDetachedFromWindow(View v){
                 speed.stop();bar.getContext().getContentResolver().unregisterContentObserver(observer);
                 ((ViewGroup)bar).getOverlay().remove(speed);installed.remove(bar);
+                visibleSpeedViews.remove(bar);
             }
         });speed.reload();
     }
@@ -187,6 +196,18 @@ final class NetworkSpeedHooks {
             lastAt=now;rx=currentRx;tx=currentTx;
         }
         private int dp(float size){return Math.round(size*getResources().getDisplayMetrics().density);}
+        float visualCenterOnScreen(){
+            int[] location=new int[2];getLocationOnScreen(location);
+            float size=StatusConfig.number(config,"network_size",10,0,24);
+            text.setTextSize(dp(size==0?10:size));
+            text.setTypeface(Boolean.parseBoolean(config.getOrDefault("network_bold","false"))
+                    ?android.graphics.Typeface.DEFAULT_BOLD:android.graphics.Typeface.DEFAULT);
+            android.graphics.Rect ink=new android.graphics.Rect();
+            String sample="0.00KB/s";
+            text.getTextBounds(sample,0,sample.length(),ink);
+            return location[1]+getHeight()/2f-(text.ascent()+text.descent())/2f
+                    +(ink.top+ink.bottom)/2f;
+        }
         private String value(double bytes){
             String unit=config.getOrDefault("network_unit","bytes_1024");
             boolean bits=unit.startsWith("bits");int base=unit.endsWith("1024")?1024:1000;

@@ -37,6 +37,7 @@ final class StatusBarHooks {
     private final WeakHashMap<View, Integer> nativeWidths = new WeakHashMap<>();
     private final WeakHashMap<View, Integer> nativeCounts = new WeakHashMap<>();
     private final WeakHashMap<View,Boolean> adjustedMediaIcons = new WeakHashMap<>();
+    private final WeakHashMap<View,ViewGroup> ongoingChipHosts = new WeakHashMap<>();
     private final WeakHashMap<TextView,android.graphics.Typeface> clockFaces = new WeakHashMap<>();
     private final WeakHashMap<View,SamsungBatteryArtwork> batteryArtworks = new WeakHashMap<>();
     private final WeakHashMap<View,Boolean> batteryCleanupRegistered = new WeakHashMap<>();
@@ -202,6 +203,7 @@ final class StatusBarHooks {
                     if(entry.getValue()[0]==bar){
                         nativeLeftOwners.remove(entry.getKey());
                     }
+                ongoingChipHosts.remove(bar);
             }
         });
         if (StatusConfig.bool(config, StatusConfig.LEFT)) retryLeft(bar);
@@ -320,6 +322,7 @@ final class StatusBarHooks {
                 prepareNativeIconOwner(iconGroup,bar,clock);
                 if(iconGroup instanceof ViewGroup && iconGroup.getClass().getName().contains("NotificationIconContainer"))
                     styleNativeIcons((ViewGroup)iconGroup);
+                alignOngoingChip(bar);
                 return true;
             }
         });
@@ -375,6 +378,44 @@ final class StatusBarHooks {
         }
         nativeCenter-=child.getTranslationY();
         return bar.getHeight()/2f+desiredOffset-nativeCenter;
+    }
+    private static ViewGroup findOngoingChip(View node){
+        if(node instanceof ViewGroup){
+            ViewGroup group=(ViewGroup)node;
+            // One UI inflates this media/ongoing chip from
+            // sec_ongoing_activity_chip.xml, outside NotificationIconContainer.
+            if(node.getClass().getName().equals(
+                    "com.android.systemui.statusbar.phone.TouchInterceptFrameLayout"))
+                for(int i=0;i<group.getChildCount();i++)
+                    if(group.getChildAt(i).getClass().getName().equals(
+                            "androidx.recyclerview.widget.RecyclerView"))return group;
+            for(int i=0;i<group.getChildCount();i++){
+                ViewGroup result=findOngoingChip(group.getChildAt(i));
+                if(result!=null)return result;
+            }
+        }
+        return null;
+    }
+    private void alignOngoingChip(View bar){
+        ViewGroup host=ongoingChipHosts.get(bar);
+        if(host==null || !host.isAttachedToWindow()){
+            host=findOngoingChip(bar);
+            if(host==null)return;
+            ongoingChipHosts.put(bar,host);
+        }
+        if(!host.isShown() || host.getChildCount()==0
+                || !(host.getChildAt(0) instanceof ViewGroup))return;
+        ViewGroup list=(ViewGroup)host.getChildAt(0);
+        View chip=null;
+        for(int i=0;i<list.getChildCount();i++)
+            if(list.getChildAt(i).isShown() && list.getChildAt(i).getHeight()>0){
+                chip=list.getChildAt(i);break;
+            }
+        if(chip==null)return;
+        int[] position=new int[2];chip.getLocationOnScreen(position);
+        float center=position[1]+chip.getHeight()*chip.getScaleY()/2f;
+        float correction=NetworkSpeedHooks.visualCenterOnScreen(bar)-center;
+        if(Math.abs(correction)>1.5f)host.setTranslationY(host.getTranslationY()+correction);
     }
     private void hookNativeIconLimit(ClassLoader loader) {
         try {
