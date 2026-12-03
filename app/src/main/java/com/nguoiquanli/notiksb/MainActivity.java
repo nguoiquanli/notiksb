@@ -203,6 +203,7 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
                             prefs.getLong("systemui_generation", 0))
                     .putBoolean("restart_pending", !RuleStore.load(this, true).isEmpty()).apply();
         }
+        requestRestartAfterInstallOrUpdate(prefs);
         getContentResolver().registerContentObserver(
                 RuleStore.STATUS_URI, false, systemUiObserver);
         reconcileRestartPrompt();
@@ -1398,6 +1399,18 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
     private android.content.SharedPreferences restartPrefs() {
         return createDeviceProtectedStorageContext()
                 .getSharedPreferences("notik_runtime", MODE_PRIVATE);
+    }
+
+    private void requestRestartAfterInstallOrUpdate(android.content.SharedPreferences prefs) {
+        try {
+            long installedAt = getPackageManager().getPackageInfo(getPackageName(), 0).lastUpdateTime;
+            if (installedAt > 0 && prefs.getLong("last_seen_package_update_time", -1) != installedAt) {
+                prefs.edit().putLong("last_seen_package_update_time", installedAt)
+                        .putLong("restart_requested_generation",
+                                prefs.getLong("systemui_generation", 0))
+                        .putBoolean("restart_pending", true).apply();
+            }
+        } catch (android.content.pm.PackageManager.NameNotFoundException ignored) { }
     }
 
     private void reconcileRestartPrompt() {

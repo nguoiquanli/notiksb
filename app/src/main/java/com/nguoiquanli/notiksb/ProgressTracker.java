@@ -122,23 +122,34 @@ final class ProgressTracker {
         return color;
     }
     private static int albumColor(MediaMetadata metadata,String pkg,long duration){
-        String key=pkg+'|'+metadata.getString(MediaMetadata.METADATA_KEY_TITLE)+'|'
-                +metadata.getString(MediaMetadata.METADATA_KEY_ALBUM)+'|'
-                +metadata.getString(MediaMetadata.METADATA_KEY_ARTIST)+'|'
-                +metadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI)+'|'+duration;
-        synchronized(ART_COLORS){
-            Integer cached=ART_COLORS.get(key);
-            if(cached!=null)return cached;
-        }
-        int color=0;
         try{
             Bitmap artwork=metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
             if(artwork==null)artwork=metadata.getBitmap(MediaMetadata.METADATA_KEY_ART);
             if(artwork==null)artwork=metadata.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON);
-            color=sampleColor(artwork);
-        }catch(Throwable ignored){ }
-        if(color!=0)synchronized(ART_COLORS){ART_COLORS.put(key,color);}
-        return color;
+            if(artwork==null || artwork.isRecycled())return 0;
+            // The same media ID/title can first publish a placeholder, then real artwork.
+            // Include image content so the placeholder's cached color cannot outlive it.
+            String key=pkg+'|'+metadata.getString(MediaMetadata.METADATA_KEY_MEDIA_ID)
+                    +'|'+duration+'|'+artworkFingerprint(artwork);
+            synchronized(ART_COLORS){
+                Integer cached=ART_COLORS.get(key);
+                if(cached!=null)return cached;
+            }
+            int color=sampleColor(artwork);
+            if(color!=0)synchronized(ART_COLORS){ART_COLORS.put(key,color);}
+            return color;
+        }catch(Throwable ignored){return 0;}
+    }
+    private static long artworkFingerprint(Bitmap bitmap){
+        long hash=0xcbf29ce484222325L;
+        hash=(hash^bitmap.getWidth())*0x100000001b3L;
+        hash=(hash^bitmap.getHeight())*0x100000001b3L;
+        // Sample across the image, rather than relying on the bitmap object's identity.
+        // MediaController can parcel a new Bitmap instance on each metadata read.
+        for(int y=0;y<8;y++)for(int x=0;x<8;x++)
+            hash=(hash^bitmap.getPixel((int)((long)x*(bitmap.getWidth()-1)/7),
+                    (int)((long)y*(bitmap.getHeight()-1)/7)))*0x100000001b3L;
+        return hash;
     }
     private static int sampleColor(Drawable icon) {
         if(icon==null)return 0;
