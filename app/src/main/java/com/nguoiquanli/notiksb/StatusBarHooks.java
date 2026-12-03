@@ -34,7 +34,6 @@ final class StatusBarHooks {
     private final WeakHashMap<View, Long> nextLeftAttempt = new WeakHashMap<>();
     private final WeakHashMap<View, Long> nextRightAttempt = new WeakHashMap<>();
     private final WeakHashMap<View, View[]> nativeLeftOwners = new WeakHashMap<>();
-    private final WeakHashMap<View, Boolean> leftIconPresence = new WeakHashMap<>();
     private final WeakHashMap<View, Integer> nativeWidths = new WeakHashMap<>();
     private final WeakHashMap<View, Integer> nativeCounts = new WeakHashMap<>();
     private final WeakHashMap<View,Boolean> adjustedMediaIcons = new WeakHashMap<>();
@@ -167,7 +166,6 @@ final class StatusBarHooks {
                     if(icon!=null && owner[0]==bar && (!icon.isAttachedToWindow()
                             || !owner[1].isAttachedToWindow())){
                         nativeLeftOwners.remove(icon);
-                        leftIconPresence.remove(icon);
                         leftLayouts.remove(bar);
                     }
                 }
@@ -202,7 +200,7 @@ final class StatusBarHooks {
                 for(java.util.Map.Entry<View,View[]> entry:
                         new java.util.ArrayList<>(nativeLeftOwners.entrySet()))
                     if(entry.getValue()[0]==bar){
-                        nativeLeftOwners.remove(entry.getKey());leftIconPresence.remove(entry.getKey());
+                        nativeLeftOwners.remove(entry.getKey());
                     }
             }
         });
@@ -211,7 +209,7 @@ final class StatusBarHooks {
     }
     private void retryLeft(View bar) {
         if(!bar.isAttachedToWindow() || leftLayouts.containsKey(bar))return;
-        if(bar.getWidth()>0 && layoutLeft(bar))leftLayouts.put(bar,true);
+        if(bar.getWidth()>0 && bar.getHeight()>0 && layoutLeft(bar))leftLayouts.put(bar,true);
     }
     private void refresh(Context context) {
         config = StatusConfig.read(context);
@@ -295,9 +293,10 @@ final class StatusBarHooks {
         final int direction=StatusConfig.bool(config,StatusConfig.LEFT_REVERSE)?-1:1;
         allowOverflow(clock,bar);allowOverflow(iconGroup,bar);
         boolean populated=hasVisibleNotificationIcon(iconGroup);
-        leftIconPresence.put(iconGroup,populated);
-        clock.setTranslationY((populated?-direction*offset:0)-bottomInset);
-        iconGroup.setTranslationY(direction*offset-bottomInset);
+        float clockTarget=leftRowTranslation(bar,clock,
+                (populated?-direction*offset:0)-bottomInset);
+        clock.setTranslationY(clockTarget);
+        iconGroup.setTranslationY(leftRowTranslation(bar,iconGroup,direction*offset-bottomInset));
         nativeLeftOwners.put(iconGroup,new View[]{bar,clock});
         iconGroup.setAlpha(1f);
         bar.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener(){
@@ -306,15 +305,18 @@ final class StatusBarHooks {
                         || !iconGroup.isAttachedToWindow()){
                     if(bar.getViewTreeObserver().isAlive())
                         bar.getViewTreeObserver().removeOnPreDrawListener(this);
-                    nativeLeftOwners.remove(iconGroup);leftIconPresence.remove(iconGroup);
+                    nativeLeftOwners.remove(iconGroup);
                     leftLayouts.remove(bar);
                     return true;
                 }
                 boolean hasIcons=hasVisibleNotificationIcon(iconGroup);
-                Boolean before=leftIconPresence.put(iconGroup,hasIcons);
-                if(before==null || before!=hasIcons)
-                    clock.animate().translationY((hasIcons?-direction*offset:0)-bottomInset)
-                            .setDuration(150).start();
+                float target=leftRowTranslation(bar,clock,
+                        (hasIcons?-direction*offset:0)-bottomInset);
+                if(Math.abs(clock.getTranslationY()-target)>0.5f)
+                    clock.setTranslationY(target);
+                float iconTarget=leftRowTranslation(bar,iconGroup,direction*offset-bottomInset);
+                if(Math.abs(iconGroup.getTranslationY()-iconTarget)>0.5f)
+                    iconGroup.setTranslationY(iconTarget);
                 prepareNativeIconOwner(iconGroup,bar,clock);
                 if(iconGroup instanceof ViewGroup && iconGroup.getClass().getName().contains("NotificationIconContainer"))
                     styleNativeIcons((ViewGroup)iconGroup);
@@ -362,6 +364,17 @@ final class StatusBarHooks {
                 if(hasVisibleNotificationIcon(group.getChildAt(i)))return true;
         }
         return false;
+    }
+    private static float leftRowTranslation(View bar,View child,float desiredOffset){
+        float nativeCenter=child.getHeight()/2f;
+        for(View current=child;current!=bar;){
+            android.view.ViewParent parent=current.getParent();
+            if(!(parent instanceof View))return child.getTranslationY();
+            nativeCenter+=current.getTop()+current.getTranslationY()-((View)parent).getScrollY();
+            current=(View)parent;
+        }
+        nativeCenter-=child.getTranslationY();
+        return bar.getHeight()/2f+desiredOffset-nativeCenter;
     }
     private void hookNativeIconLimit(ClassLoader loader) {
         try {
