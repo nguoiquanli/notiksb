@@ -586,11 +586,10 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
             if(notificationData!=null)for(Item item:notificationData.items.values())apps.add(item.rule.pkg);
             if(apps.isEmpty())content.addView(text("Ứng dụng sẽ xuất hiện khi có thông báo tiến độ.",14,secondary,false));
             for(String pkg:apps) {
-                option(appName(pkg),"progress_app_"+pkg,true);
+                dropdown(appName(pkg),"progress_color_"+pkg,
+                        new String[]{"Theo thiết lập chung","Màu thông báo","Màu ứng dụng","Màu riêng","Tắt"},
+                        new String[]{"default","notification","app_icon","custom","off"},"default");
                 if(prefs.getBoolean("progress_app_"+pkg,true)) {
-                    dropdown("Màu · "+appName(pkg),"progress_color_"+pkg,
-                            new String[]{"Theo thiết lập chung","Màu thông báo","Màu ứng dụng","Màu riêng"},
-                            new String[]{"default","notification","app_icon","custom"},"default");
                     if("custom".equals(prefs.getString("progress_color_"+pkg,"default")))
                         field("Màu HEX · "+appName(pkg),"progress_custom_color_"+pkg,"#6750A4",false);
                 }
@@ -796,10 +795,7 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         lp.bottomMargin=dp(12);content.addView(card,lp);
     }
     private void indicatorOption(String title,String detail,String key,boolean def){
-        option(title,key,def);
-        TextView hint=text(detail,12,secondary,false);
-        hint.setPadding(dp(15),0,dp(15),dp(10));
-        content.addView(hint);
+        option(title,detail,key,def);
     }
     private void section(String title,String detail) {
         TextView head=text(title,19,primary,true); head.setPadding(0,dp(22),0,dp(5));content.addView(head);
@@ -1058,13 +1054,21 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         lp.rightMargin=dp(8);parent.addView(icon,lp);
     }
     private void option(String label,String key,boolean def) {
+        option(label,null,key,def);
+    }
+    private void option(String label,String detail,String key,boolean def) {
         LinearLayout line=row();line.setGravity(Gravity.CENTER_VERTICAL);line.setPadding(dp(14),dp(7),dp(10),dp(7));
         boolean prominent=key.equals(StatusConfig.DUAL)||key.equals(StatusConfig.LEFT)||key.equals(StatusConfig.RIGHT)
                 ||key.equals("progress_enabled")||key.equals("network_enabled");
         line.setBackground(shape(prominent?iconSurface:surface,24,prominent?accent:border));
         addSettingsIcon(line,key);
-        TextView name=text(label,15,prominent?accent:primary,prominent);
-        line.addView(name,new LinearLayout.LayoutParams(0,-2,1));
+        LinearLayout labels=column();
+        labels.addView(text(label,15,prominent?accent:primary,prominent));
+        if(detail!=null && !detail.isEmpty()){
+            TextView hint=text(detail,12,secondary,false);
+            hint.setPadding(0,dp(3),0,0);labels.addView(hint);
+        }
+        line.addView(labels,new LinearLayout.LayoutParams(0,-2,1));
         MaterialSwitch toggle=new MaterialSwitch(this);toggle.setChecked(StatusConfig.prefs(this).getBoolean(key,def));
         line.addView(toggle); line.setOnClickListener(v -> toggle.setChecked(!toggle.isChecked()));
         toggle.setOnCheckedChangeListener((b,enabled) -> {
@@ -1087,7 +1091,11 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
     }
     private void dropdown(String title,String key,String[] labels,String[] values,String def) {
         TextInputLayout box=new TextInputLayout(this);
-        if(settingsIcon(key)!=0){box.setStartIconDrawable(settingsIcon(key));box.setStartIconTintList(ColorStateList.valueOf(accent));}
+        boolean appColor=key.startsWith("progress_color_") && !key.equals("progress_color_mode");
+        String appKey=appColor?"progress_app_"+key.substring("progress_color_".length()):null;
+        if(appColor){box.setStartIconDrawable(appIcon(key.substring("progress_color_".length())));
+            box.setStartIconTintList(null);}
+        else if(settingsIcon(key)!=0){box.setStartIconDrawable(settingsIcon(key));box.setStartIconTintList(ColorStateList.valueOf(accent));}
         box.setHint(t(title));
         box.setBoxBackgroundMode(TextInputLayout.BOX_BACKGROUND_OUTLINE);
         MaterialAutoCompleteTextView input=new MaterialAutoCompleteTextView(this);
@@ -1097,14 +1105,23 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         String[] translated=new String[labels.length];for(int i=0;i<labels.length;i++)translated[i]=t(labels[i]);
         input.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_list_item_1,translated));
         String selected=StatusConfig.prefs(this).getString(key,def);
+        if(appColor && !StatusConfig.prefs(this).getBoolean(appKey,true))selected="off";
         int index=java.util.Arrays.asList(values).indexOf(selected);
         input.setText(translated[index<0?0:index],false);
         box.addView(input);
         box.setEndIconMode(TextInputLayout.END_ICON_DROPDOWN_MENU);
         input.setOnItemClickListener((parent,view,position,id)->{
             String value=values[position];
-            if(value.equals(StatusConfig.prefs(this).getString(key,def)))return;
-            StatusConfig.prefs(this).edit().putString(key,value).commit();
+            android.content.SharedPreferences prefs=StatusConfig.prefs(this);
+            String previous=prefs.getString(key,def);
+            if(appColor && !prefs.getBoolean(appKey,true))previous="off";
+            if(value.equals(previous))return;
+            android.content.SharedPreferences.Editor editor=prefs.edit();
+            if(appColor){
+                editor.putBoolean(appKey,!"off".equals(value));
+                if(!"off".equals(value))editor.putString(key,value);
+            }else editor.putString(key,value);
+            editor.commit();
             getContentResolver().notifyChange(RuleStore.CONFIG_URI,null);
             if(requiresRestart(key))markRestart();
             if(key.startsWith("progress_"))ActiveListener.refreshProgressState();
