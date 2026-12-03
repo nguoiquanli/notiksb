@@ -467,7 +467,12 @@ final class StatusBarHooks {
             if(Math.abs(icon.getScaleX()-scale)>0.001f)icon.setScaleX(scale);
             if(Math.abs(icon.getScaleY()-scale)>0.001f)icon.setScaleY(scale);
             boolean media=hasMediaSession(icon);
-            if(media){icon.setTranslationY(-dp(owner.getContext(),2));adjustedMediaIcons.put(icon,true);}
+            // The media notification's artwork sits slightly below the visual center
+            // of its native icon view on One UI. Keep the correction local to it.
+            if(media){
+                icon.setTranslationY(-2.5f*owner.getResources().getDisplayMetrics().density);
+                adjustedMediaIcons.put(icon,true);
+            }
             else if(adjustedMediaIcons.remove(icon)!=null)icon.setTranslationY(0f);
             if(Float.isNaN(cursor))cursor=icon.getLeft()+icon.getTranslationX();
             else if(Math.abs(icon.getTranslationX()-(cursor-icon.getLeft()))>0.5f)
