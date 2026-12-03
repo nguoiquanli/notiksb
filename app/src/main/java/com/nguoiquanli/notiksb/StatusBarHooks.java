@@ -400,18 +400,28 @@ final class StatusBarHooks {
         ViewGroup host=ongoingChipHosts.get(bar);
         if(host==null || !host.isAttachedToWindow()){
             host=findOngoingChip(bar);
-            if(host==null)return;
-            ongoingChipHosts.put(bar,host);
+            if(host!=null)ongoingChipHosts.put(bar,host);
         }
-        if(!host.isShown() || host.getChildCount()==0
-                || !(host.getChildAt(0) instanceof ViewGroup))return;
-        ViewGroup list=(ViewGroup)host.getChildAt(0);
-        View chip=null;
-        for(int i=0;i<list.getChildCount();i++)
-            if(list.getChildAt(i).isShown() && list.getChildAt(i).getHeight()>0){
-                chip=list.getChildAt(i);break;
+        if(host!=null && host.isShown() && host.getChildCount()>0
+                && host.getChildAt(0) instanceof ViewGroup){
+            ViewGroup list=(ViewGroup)host.getChildAt(0);
+            for(int i=0;i<list.getChildCount();i++){
+                View item=list.getChildAt(i);
+                if(item.isShown() && item.getHeight()>0 && item.getAlpha()>0.01f){
+                    centerOngoingChip(bar,host,item);
+                    break;
+                }
             }
-        if(chip==null)return;
+        }
+        // One UI also includes an independent primary chip. It may display
+        // media even while the Samsung capsule has a different active item.
+        View primary=findVisible(bar,"ongoing_activity_chip_primary");
+        if(primary==null)return;
+        View background=findVisible(primary,"chipbackgroundcontainer");
+        if(background!=null && background.getAlpha()>0.01f)
+            centerOngoingChip(bar,primary,background);
+    }
+    private void centerOngoingChip(View bar,View host,View chip){
         int[] position=new int[2];chip.getLocationOnScreen(position);
         float center=position[1]+chip.getHeight()*chip.getScaleY()/2f;
         float correction=NetworkSpeedHooks.visualCenterOnScreen(bar)-center;

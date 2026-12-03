@@ -15,7 +15,13 @@ public final class ActiveListener extends NotificationListenerService {
     private void runOnMain(){progressHandler.post(this::refreshProgress);}
     private void refreshProgress() {
         progressHandler.removeCallbacks(mediaUpdate);
-        if(ProgressTracker.refresh(this))progressHandler.postDelayed(mediaUpdate,3000);
+        boolean playing=ProgressTracker.refresh(this);
+        // Playback metadata can briefly disappear when a media session changes
+        // tracks. Keep polling so the progress view can recover by itself.
+        android.content.SharedPreferences prefs=StatusConfig.prefs(this);
+        if(prefs.getBoolean("progress_enabled",false)
+                && prefs.getBoolean("progress_media",true))
+            progressHandler.postDelayed(mediaUpdate,playing?3000:5000);
         if(overlay!=null)overlay.update();
     }
     @Override public void onListenerConnected() {
