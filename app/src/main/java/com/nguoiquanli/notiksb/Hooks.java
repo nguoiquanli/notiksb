@@ -1,7 +1,6 @@
 package com.nguoiquanli.notiksb;
 
 import android.app.Application;
-import android.app.Notification;
 import android.content.Context;
 import android.content.ContentValues;
 import android.database.ContentObserver;
@@ -16,6 +15,8 @@ import io.github.libxposed.api.XposedInterface;
 import io.github.libxposed.api.XposedModule;
 import java.lang.reflect.Method;
 import java.lang.reflect.Field;
+import java.lang.reflect.Constructor;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
@@ -23,7 +24,7 @@ import java.util.Map;
 import java.util.WeakHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** Restrict user dismissal in System UI and Android's notification service. */
+/** Restrict user dismissal in System UI. */
 public final class Hooks extends XposedModule {
     private static final String TAG = "Notik";
     private final Object lock = new Object();
@@ -40,7 +41,6 @@ public final class Hooks extends XposedModule {
             heartbeatHandler.postDelayed(this,5000);
         }
     };
-    private final ThreadLocal<Boolean> clearingAll = new ThreadLocal<>();
     private volatile Context context;
     private volatile Set<Rule> rules = Collections.emptySet();
     private volatile Set<Rule> expandRules = Collections.emptySet();
@@ -58,66 +58,6 @@ public final class Hooks extends XposedModule {
               new StatusBarHooks(this).install(param.getClassLoader());
               new ProgressHooks(this).install(param.getClassLoader());
               new NetworkSpeedHooks(this).install(param.getClassLoader()); }
-        else if ("android".equals(pkg) && installed.compareAndSet(false, true))
-            { StatusBarHeightHooks.install(this,param.getClassLoader(),false,()->context);
-              installFramework(param.getClassLoader()); }
-    }
-
-    private void installFramework(ClassLoader loader) {
-        try {
-            Class<?> service = Class.forName(
-                    "com.android.server.notification.NotificationManagerService", false, loader);
-            Method onStart = service.getDeclaredMethod("onStart");
-            hook(onStart).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                    .intercept(chain -> {
-                        Object result = chain.proceed();
-                        try {
-                            Object c = invoke(chain.getThisObject(), "getContext");
-                            if (c instanceof Context) {
-                                context = (Context) c;
-                                observe();
-                                new Thread(this::reload, "notik-framework-rules").start();
-                            }
-                        } catch (Throwable error) { Log.e(TAG, "framework context", error); }
-                        return result;
-                    });
-            Class<?> record = Class.forName(
-                    "com.android.server.notification.NotificationRecord", false, loader);
-            Method getFlags = record.getDeclaredMethod("getFlags");
-            hook(getFlags).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                    .intercept(chain -> {
-                        Object original = chain.proceed();
-                        if (!Boolean.TRUE.equals(clearingAll.get())) return original;
-                        try {
-                            StatusBarNotification sbn = (StatusBarNotification) invoke(
-                                    chain.getThisObject(), "getSbn");
-                            if (matches(sbn))
-                                return ((Integer) original) | Notification.FLAG_NO_CLEAR;
-                        } catch (Throwable error) { Log.e(TAG, "framework clear filter", error); }
-                        return original;
-                    });
-            int count = 0;
-            for (Method method : service.getDeclaredMethods()) {
-                if (!"cancelAllNotificationsByListLocked".equals(method.getName())) continue;
-                Class<?>[] args = method.getParameterTypes();
-                // Android 16 passes the user cancellation reason at index 8.
-                if (args.length < 9 || !java.util.List.class.isAssignableFrom(args[0])
-                        || args[8] != int.class) continue;
-                hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
-                        .intercept(chain -> {
-                            int reason = (Integer) chain.getArg(8);
-                            if (reason != 3 && reason != 11) return chain.proceed();
-                            Boolean prior = clearingAll.get();
-                            clearingAll.set(true);
-                            try { return chain.proceed(); }
-                            finally {
-                                if (prior == null) clearingAll.remove();
-                                else clearingAll.set(prior);
-                            }
-                        });
-                count++;
-            }
-        } catch (Throwable error) { Log.e(TAG, "framework clear-all hook", error); }
     }
 
     private void installSystemUi(ClassLoader loader) {
@@ -148,6 +88,7 @@ public final class Hooks extends XposedModule {
         } catch (Throwable error) { Log.e(TAG, "System UI context", error); }
         hookSbn("isNonDismissable", true);
         hookSbn("isClearable", false);
+        hookClearAll(loader);
         try {
             Class<?> entry = Class.forName(
                     "com.android.systemui.statusbar.notification.collection.NotificationEntry", false, loader);
@@ -167,6 +108,62 @@ public final class Hooks extends XposedModule {
             }
         } catch (Throwable error) { Log.e(TAG, "notification entry hook", error); }
         hookExpansion(loader);
+    }
+
+    private void hookClearAll(ClassLoader loader) {
+        try {
+            Class<?> collection=Class.forName(
+                    "com.android.systemui.statusbar.notification.collection.NotifCollection",false,loader);
+            Class<?> entryClass=Class.forName(
+                    "com.android.systemui.statusbar.notification.collection.NotificationEntry",false,loader);
+            Class<?> statsClass=Class.forName(
+                    "com.android.systemui.statusbar.notification.collection.notifcollection.DismissedByUserStats",false,loader);
+            Class<?> visibilityClass=Class.forName(
+                    "com.android.internal.statusbar.NotificationVisibility",false,loader);
+            Method dismiss=collection.getDeclaredMethod("dismissNotification",entryClass,statsClass);
+            Method clearable=entryClass.getDeclaredMethod("isClearable");
+            Method visibility=visibilityClass.getDeclaredMethod("obtain",
+                    String.class,int.class,int.class,boolean.class);
+            Constructor<?> stats=statsClass.getDeclaredConstructor(int.class,int.class,visibilityClass);
+            dismiss.setAccessible(true);clearable.setAccessible(true);
+            visibility.setAccessible(true);stats.setAccessible(true);
+            for(Method method:collection.getDeclaredMethods()){
+                if(!method.getName().equals("dismissAllNotifications")
+                        ||method.getReturnType()!=void.class
+                        ||method.getParameterCount()<1
+                        ||method.getParameterTypes()[0]!=int.class)continue;
+                method.setAccessible(true);
+                hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept(chain->{
+                            Object owner=chain.getThisObject();
+                            java.util.Map<?,?> entries;
+                            try {entries=(java.util.Map<?,?>)readField(owner,"mNotificationSet");}
+                            catch(Throwable error){Log.w(TAG,"clear-all collection unavailable",error);return chain.proceed();}
+                            java.util.List<Object> snapshot=new ArrayList<>(entries.values());
+                            java.util.Set<String> protectedGroups=new HashSet<>();
+                            boolean hasPinned=false;
+                            for(Object entry:snapshot)try{
+                                StatusBarNotification sbn=sbnOfEntry(entry);
+                                if(sbn!=null && matches(sbn)){
+                                    hasPinned=true;protectedGroups.add(sbn.getGroupKey());
+                                }
+                            }catch(Throwable error){Log.w(TAG,"clear-all entry unavailable",error);}
+                            if(!hasPinned)return chain.proceed();
+                            int userId=(Integer)chain.getArg(0);
+                            for(Object entry:snapshot)try{
+                                StatusBarNotification sbn=sbnOfEntry(entry);
+                                if(sbn==null || userId!=-1 && sbn.getUserId()!=userId
+                                        || matches(sbn) || !Boolean.TRUE.equals(clearable.invoke(entry))
+                                        || protectedGroups.contains(sbn.getGroupKey()))continue;
+                                Object shown=visibility.invoke(null,sbn.getKey(),0,snapshot.size(),true);
+                                // Shade dismissal, neutral sentiment; SystemUI performs the
+                                // ordinary per-notification Binder cancellation and animations.
+                                dismiss.invoke(owner,entry,stats.newInstance(3,0,shown));
+                            }catch(Throwable error){Log.w(TAG,"clear-all item skipped",error);}
+                            return null;
+                        });
+            }
+        }catch(Throwable error){Log.w(TAG,"System UI clear-all hook unavailable",error);}
     }
 
     private void announceStart() {

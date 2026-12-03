@@ -251,7 +251,7 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
     private boolean navigateBack(){
         if(appSettings){appSettings=false;render();animatePage(false);return true;}
         if(!notificationTab && statusPage!=0){
-            statusPage=statusPage>=9?2:statusPage>=5?3:0;
+            statusPage=statusPage==12?10:statusPage>=9?2:statusPage>=5?3:0;
             render();animatePage(false);return true;
         }
         return false;
@@ -652,8 +652,8 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
     private void renderStatusBar() {
         String title=statusPage==1?"Cử chỉ":statusPage==2?"Thanh trạng thái đôi":
                 statusPage==9?"Bên trái":statusPage==10?"Bên phải":
-                statusPage==11?"Thiết lập chung":"Thanh trạng thái";
-        pageHeader(title,statusPage!=0,()->{statusPage=statusPage>=9?2:0;render();},statusPage==0);
+                statusPage==11?"Thiết lập chung":statusPage==12?"Biểu tượng chỉ báo":"Thanh trạng thái";
+        pageHeader(title,statusPage!=0,()->{statusPage=statusPage==12?10:statusPage>=9?2:0;render();},statusPage==0);
         if(statusPage==0) {
             statusDestination("Cử chỉ","Điều khiển độ sáng và chạm hai lần",1);
             statusDestination("Thanh trạng thái đôi","Đồng hồ, ngày, biểu tượng và kích thước",2);
@@ -722,20 +722,34 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         if(statusPage==10){
         option("Áp dụng bên phải", StatusConfig.RIGHT, false);
         if (StatusConfig.prefs(this).getBoolean(StatusConfig.RIGHT,false)) {
-            content.addView(text("Chuyển chỉ báo xuống hàng dưới",15,primary,true));
-            option("Biểu tượng pin", "right_battery",true);
-            option("Wi-Fi", "right_wifi",false);
-            option("Sóng di động", "right_mobile",false);
-            option("Chế độ máy bay", "right_airplane",false);
-            option("Bluetooth", "right_bluetooth",false);
-            option("Báo thức", "right_alarm",false);
-            option("Các biểu tượng khác", "right_other",false);
+            statusDestination("Biểu tượng chỉ báo","Chọn các biểu tượng chuyển xuống hàng dưới",12);
+            section("Kích thước biểu tượng pin","");
             field("Chiều rộng pin (dp)",StatusConfig.BATTERY_WIDTH,"24",true);
             field("Chiều cao pin (dp)",StatusConfig.BATTERY_HEIGHT,"14",true);
             section("Khác","");
             option("Đảo hai hàng bên phải",StatusConfig.RIGHT_REVERSE,false);
         }
         return;
+        }
+        if(statusPage==12){
+            section("Chuyển chỉ báo xuống hàng dưới","Chỉ biểu tượng đang hoạt động mới xuất hiện trên thanh trạng thái.");
+            indicatorOption("Biểu tượng pin","Pin và phần trăm pin", "right_battery",true);
+            indicatorOption("Sóng di động","Sóng cuộc gọi, 3G, LTE và dữ liệu", "right_mobile",false);
+            indicatorOption("Biểu tượng mạng IMS","HD Voice, VoLTE, VoWiFi và 4G+", "right_ims",false);
+            indicatorOption("Báo thức","Báo thức do máy hoặc ứng dụng đặt", "right_alarm",false);
+            indicatorOption("Âm lượng","Chế độ âm thanh, rung hoặc im lặng", "right_volume",false);
+            indicatorOption("Chế độ máy bay","Biểu tượng chế độ máy bay", "right_airplane",false);
+            indicatorOption("Wi-Fi","Kết nối Wi-Fi", "right_wifi",false);
+            indicatorOption("NFC","Giao tiếp trường gần", "right_nfc",false);
+            indicatorOption("Bluetooth","Kết nối Bluetooth", "right_bluetooth",false);
+            indicatorOption("Tiết kiệm dữ liệu","Chế độ tiết kiệm dữ liệu di động", "right_data_saver",false);
+            indicatorOption("Vị trí","Dịch vụ vị trí", "right_location",false);
+            indicatorOption("Chế độ và lịch trình","Biểu tượng Chế độ và lịch trình", "right_modes",false);
+            indicatorOption("Chăm sóc thiết bị","Chế độ hiệu suất", "right_device_care",false);
+            indicatorOption("Điểm truy cập di động","Chia sẻ kết nối di động", "right_hotspot",false);
+            indicatorOption("VPN","Mạng riêng ảo", "right_vpn",false);
+            indicatorOption("Các biểu tượng khác","Các biểu tượng hệ thống chưa được liệt kê", "right_other",false);
+            return;
         }
         field("Khoảng cách hai hàng (dp)",StatusConfig.ROW_GAP,"2",true);
         field("Khoảng cách với mép dưới (dp)",StatusConfig.BOTTOM_INSET,"2",true);
@@ -753,6 +767,7 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
                 destination==2?R.drawable.notik_left:
                 destination==9?R.drawable.notik_left:
                 destination==10?R.drawable.notik_right:
+                destination==12?R.drawable.notik_other:
                 destination==11?R.drawable.notik_padding:
                 destination==3?R.drawable.noti_ic_progress_bar_style:
                 destination==4?R.drawable.notik_network:
@@ -779,6 +794,12 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         });
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);
         lp.bottomMargin=dp(12);content.addView(card,lp);
+    }
+    private void indicatorOption(String title,String detail,String key,boolean def){
+        option(title,key,def);
+        TextView hint=text(detail,12,secondary,false);
+        hint.setPadding(dp(15),0,dp(15),dp(10));
+        content.addView(hint);
     }
     private void section(String title,String detail) {
         TextView head=text(title,19,primary,true); head.setPadding(0,dp(22),0,dp(5));content.addView(head);
@@ -981,7 +1002,7 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         ActiveListener.refreshProgressState();markRestart();applyTheme();
     }
     private int settingsIcon(String key){
-        if(statusPage==4 || statusPage==9 || statusPage==10 || statusPage==11)return 0;
+        if(statusPage==4 || statusPage==9 || statusPage==10 || statusPage==11 || statusPage==12)return 0;
         if(key.equals(StatusConfig.BRIGHTNESS))return R.drawable.notik_brightness_swipe;
         if(key.equals(StatusConfig.DUAL))return R.drawable.notik_left;
         if(key.equals("gesture_double_tap"))return R.drawable.notik_tap_hand;

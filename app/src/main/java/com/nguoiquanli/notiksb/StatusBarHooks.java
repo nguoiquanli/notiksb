@@ -664,11 +664,22 @@ final class StatusBarHooks {
         try { Object slot=child.getClass().getMethod("getSlot").invoke(child);
             if(slot!=null)description+=" "+slot.toString().toLowerCase(java.util.Locale.ROOT); }
         catch(Throwable ignored) { }
+        if(description.contains("ims") || description.contains("volte")
+                || description.contains("vowifi") || description.contains("hdvoice"))return "ims";
         if(description.contains("wifi") || description.contains("wi-fi"))return "wifi";
         if(description.contains("mobile") || description.contains("signal") || description.contains("cellular"))return "mobile";
         if(description.contains("airplane") || description.contains("flight"))return "airplane";
         if(description.contains("bluetooth"))return "bluetooth";
         if(description.contains("alarm"))return "alarm";
+        if(description.contains("volume") || description.contains("vibrate")
+                || description.contains("ringer") || description.contains("mute"))return "volume";
+        if(description.contains("nfc"))return "nfc";
+        if(description.contains("data_saver") || description.contains("datasaver"))return "data_saver";
+        if(description.contains("location") || description.contains("gps"))return "location";
+        if(description.contains("mode") || description.contains("routine"))return "modes";
+        if(description.contains("device_care") || description.contains("performance_profile"))return "device_care";
+        if(description.contains("hotspot") || description.contains("tether"))return "hotspot";
+        if(description.contains("vpn"))return "vpn";
         return "other";
     }
     private static boolean isAncestor(View ancestor, View child) {
