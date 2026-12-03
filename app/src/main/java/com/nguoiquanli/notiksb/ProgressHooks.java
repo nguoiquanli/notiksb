@@ -28,6 +28,9 @@ import io.github.libxposed.api.XposedModule;
 /** SystemUI-owned, noninteractive progress window independent of bar visibility. */
 final class ProgressHooks {
     private static final String TAG="NotikSB/progress";
+    // The SystemUI process can own a trusted window that screenshot capture
+    // does not suppress together with ordinary application overlays.
+    private static final int TYPE_SECURE_SYSTEM_OVERLAY=2015;
     private final WeakHashMap<View,ProgressView> installed=new WeakHashMap<>();
     private final WeakHashMap<View,ProgressView> lockHosts=new WeakHashMap<>();
     private final Handler main=new Handler(Looper.getMainLooper());
@@ -88,6 +91,7 @@ final class ProgressHooks {
         View bar=currentBar;
         try {
             WindowManager.LayoutParams params=(WindowManager.LayoutParams)view.getLayoutParams();
+            if(params.type!=WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)return;
             window.removeViewImmediate(view);
             window.addView(view,params);
             view.refresh();
@@ -176,7 +180,7 @@ final class ProgressHooks {
             try {
                 WindowManager.LayoutParams params=new WindowManager.LayoutParams(-1,
                         (int)(220*bar.getResources().getDisplayMetrics().density),
-                        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                        TYPE_SECURE_SYSTEM_OVERLAY,
                         WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
                                 |WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
                                 |WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
@@ -186,7 +190,12 @@ final class ProgressHooks {
                 // Android 12+ rejects touches passing through opaque untrusted overlays.
                 params.alpha=0.7f;
                 params.layoutInDisplayCutoutMode=WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
-                wm.addView(view,params);windowAdded=true;
+                try {wm.addView(view,params);}
+                catch(RuntimeException unavailable){
+                    params.type=WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY;
+                    wm.addView(view,params);
+                }
+                windowAdded=true;
                 persistentView=view;persistentWindow=wm;
                 if(persistentObserver==null){
                     persistentObserver=new ContentObserver(main){

@@ -422,9 +422,12 @@ final class StatusBarHooks {
             centerOngoingChip(bar,primary,background);
     }
     private void centerOngoingChip(View bar,View host,View chip){
-        int[] position=new int[2];chip.getLocationOnScreen(position);
+        int[] position=new int[2],barPosition=new int[2];
+        chip.getLocationOnScreen(position);
+        bar.getLocationOnScreen(barPosition);
         float center=position[1]+chip.getHeight()*chip.getScaleY()/2f;
-        float correction=NetworkSpeedHooks.visualCenterOnScreen(bar)-center;
+        float barCenter=barPosition[1]+bar.getHeight()/2f;
+        float correction=barCenter-center;
         if(Math.abs(correction)>1.5f)host.setTranslationY(host.getTranslationY()+correction);
     }
     private void hookNativeIconLimit(ClassLoader loader) {
