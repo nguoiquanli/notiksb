@@ -1408,6 +1408,7 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
                 prefs.edit().putLong("last_seen_package_update_time", installedAt)
                         .putLong("restart_requested_generation",
                                 prefs.getLong("systemui_generation", 0))
+                        .putLong("restart_update_grace_until",System.currentTimeMillis()+10000)
                         .putBoolean("restart_pending", true).apply();
             }
         } catch (android.content.pm.PackageManager.NameNotFoundException ignored) { }
@@ -1418,7 +1419,17 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         if (prefs.getBoolean("restart_pending", false)
                 && prefs.getLong("systemui_generation", 0)
                 > prefs.getLong("restart_requested_generation", 0)) {
-            prefs.edit().putBoolean("restart_pending", false).apply();
+            long generation=prefs.getLong("systemui_generation",0);
+            long grace=prefs.getLong("restart_update_grace_until",0);
+            if(grace>0 && prefs.getLong("systemui_started_at",0)<=grace){
+                // A module update can reload SystemUI while the first screen is opening.
+                // Ignore that early start; keep the prompt until a subsequent restart.
+                prefs.edit().putLong("restart_requested_generation",generation)
+                        .remove("restart_update_grace_until").apply();
+                return;
+            }
+            prefs.edit().putBoolean("restart_pending", false)
+                    .remove("restart_update_grace_until").apply();
             renderRestartPrompt();
         }
     }
@@ -1508,6 +1519,7 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
     }
 
     private void restartSystemUi() {
+        restartPrefs().edit().remove("restart_update_grace_until").apply();
         Toast.makeText(this, t("Đang yêu cầu quyền root…"), Toast.LENGTH_SHORT).show();
         new Thread(() -> {
             try {

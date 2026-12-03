@@ -58,7 +58,8 @@ public final class RulesProvider extends ContentProvider {
                 return RuleStore.STATUS_URI;
             }
             long next = prefs.getLong("systemui_generation", 0) + 1;
-            if (!prefs.edit().putLong("systemui_generation", next).commit())
+            if (!prefs.edit().putLong("systemui_generation", next)
+                    .putLong("systemui_started_at",System.currentTimeMillis()).commit())
                 throw new IllegalStateException("Cannot record System UI start");
         }
         getContext().getContentResolver().notifyChange(RuleStore.STATUS_URI, null);

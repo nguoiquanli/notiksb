@@ -296,7 +296,7 @@ final class StatusBarHooks {
         allowOverflow(clock,bar);allowOverflow(iconGroup,bar);
         boolean populated=hasVisibleNotificationIcon(iconGroup);
         float clockTarget=leftRowTranslation(bar,clock,
-                (populated?-direction*offset:0)-bottomInset);
+                (populated?-direction*offset:dp(bar.getContext(),3))-bottomInset);
         clock.setTranslationY(clockTarget);
         iconGroup.setTranslationY(leftRowTranslation(bar,iconGroup,direction*offset-bottomInset));
         nativeLeftOwners.put(iconGroup,new View[]{bar,clock});
@@ -313,7 +313,7 @@ final class StatusBarHooks {
                 }
                 boolean hasIcons=hasVisibleNotificationIcon(iconGroup);
                 float target=leftRowTranslation(bar,clock,
-                        (hasIcons?-direction*offset:0)-bottomInset);
+                        (hasIcons?-direction*offset:dp(bar.getContext(),3))-bottomInset);
                 if(Math.abs(clock.getTranslationY()-target)>0.5f)
                     clock.setTranslationY(target);
                 float iconTarget=leftRowTranslation(bar,iconGroup,direction*offset-bottomInset);

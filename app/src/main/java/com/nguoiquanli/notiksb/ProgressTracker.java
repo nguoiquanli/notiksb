@@ -27,6 +27,8 @@ final class ProgressTracker {
                     return size()>32;
                 }
             };
+    private static final java.util.Map<String,Movement> MOVEMENTS=new java.util.HashMap<>();
+    private static final long STALL_MS=5000;
     private ProgressTracker() { }
 
     static boolean refresh(ActiveListener listener) {
@@ -35,19 +37,33 @@ final class ProgressTracker {
         Candidate best=null;
         if(settings.getBoolean("progress_enabled",false))try {
             StatusBarNotification[] active=listener.getActiveNotifications();
+            java.util.Set<String> seen=new java.util.HashSet<>();
             if(active!=null)for(StatusBarNotification sbn:active) {
                 if(sbn==null || sbn.getNotification()==null
                         || !Process.myUserHandle().equals(sbn.getUser())
                         || !settings.getBoolean("progress_app_"+sbn.getPackageName(),true))continue;
                 Candidate candidate=fromNotification(listener,sbn,settings);
+                if(candidate!=null){
+                    String key=sbn.getKey();seen.add(key);
+                    Movement movement=MOVEMENTS.get(key);
+                    long now=SystemClock.elapsedRealtime();
+                    if(movement==null){movement=new Movement();movement.changedAt=now;MOVEMENTS.put(key,movement);}
+                    else if(movement.position!=candidate.position || movement.max!=candidate.max
+                            || !movement.kind.equals(candidate.kind))movement.changedAt=now;
+                    movement.position=candidate.position;movement.max=candidate.max;
+                    movement.kind=candidate.kind;
+                    candidate.moving=now-movement.changedAt<STALL_MS;
+                }
                 if(candidate!=null)remember(settings,candidate.pkg);
-                if(candidate!=null && (best==null || candidate.priority>best.priority
-                        || candidate.priority==best.priority && candidate.postedAt>best.postedAt))
+                if(candidate!=null && (best==null || candidate.moving && !best.moving
+                        || candidate.moving==best.moving && (candidate.priority>best.priority
+                        || candidate.priority==best.priority && candidate.postedAt>best.postedAt)))
                     best=candidate;
             }
+            if(active!=null)MOVEMENTS.keySet().retainAll(seen);
         } catch(Throwable ignored) { }
         save(listener,best);
-        return best!=null && "media".equals(best.kind);
+        return best!=null;
     }
     static void clear(Context context) { save(context,null); }
     private static Candidate fromNotification(Context context,StatusBarNotification sbn,
@@ -200,5 +216,7 @@ final class ProgressTracker {
     }
     private static final class Candidate {
         String pkg,kind;long position,max,updated,expires,postedAt;float speed;int color,iconColor,priority;
+        boolean moving;
     }
+    private static final class Movement {String kind;long position,max,changedAt;}
 }
