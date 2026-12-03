@@ -12,13 +12,21 @@ import android.os.Process;
 import android.os.SystemClock;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.service.notification.StatusBarNotification;
+import androidx.palette.graphics.Palette;
 
 /** Reads only notifications already delivered to Notik's notification listener. */
 final class ProgressTracker {
     private static final String PREFS="notik_progress_runtime";
     private static final java.util.Map<String,Integer> ICON_COLORS=new java.util.HashMap<>();
+    private static final java.util.Map<String,Integer> ART_COLORS=
+            new java.util.LinkedHashMap<String,Integer>(32,0.75f,true){
+                @Override protected boolean removeEldestEntry(java.util.Map.Entry<String,Integer> eldest){
+                    return size()>32;
+                }
+            };
     private ProgressTracker() { }
 
     static boolean refresh(ActiveListener listener) {
@@ -48,7 +56,8 @@ final class ProgressTracker {
         if(extras==null)return null;
         long now=SystemClock.elapsedRealtime();
         Candidate c=new Candidate();c.pkg=sbn.getPackageName();c.postedAt=sbn.getPostTime();
-        c.color=n.color==Notification.COLOR_DEFAULT?0:n.color;
+        // Notification templates ignore the supplied alpha; our Paint must not.
+        c.color=n.color==Notification.COLOR_DEFAULT?0:(n.color|0xff000000);
         String mode=settings.getString("progress_color_"+c.pkg,"default");
         if("default".equals(mode))mode=settings.getString("progress_color_mode","dynamic");
         if("app_icon".equals(mode)||"notification".equals(mode) && c.color==0){
@@ -89,6 +98,10 @@ final class ProgressTracker {
                 long duration=metadata==null?0:metadata.getLong(MediaMetadata.METADATA_KEY_DURATION);
                 if(state!=null && state.getState()==PlaybackState.STATE_PLAYING && duration>0) {
                     c.kind="media";c.priority=0;c.max=duration;
+                    if("notification".equals(mode) && metadata!=null){
+                        int artworkColor=albumColor(metadata,c.pkg,duration);
+                        if(artworkColor!=0)c.color=artworkColor;
+                    }
                     c.speed=state.getPlaybackSpeed();
                     long age=Math.max(0,now-state.getLastPositionUpdateTime());
                     c.position=Math.max(0,Math.min(duration,
@@ -108,25 +121,46 @@ final class ProgressTracker {
         synchronized(ICON_COLORS){ICON_COLORS.put(pkg,color);}
         return color;
     }
+    private static int albumColor(MediaMetadata metadata,String pkg,long duration){
+        String key=pkg+'|'+metadata.getString(MediaMetadata.METADATA_KEY_TITLE)+'|'
+                +metadata.getString(MediaMetadata.METADATA_KEY_ALBUM)+'|'
+                +metadata.getString(MediaMetadata.METADATA_KEY_ARTIST)+'|'
+                +metadata.getString(MediaMetadata.METADATA_KEY_ALBUM_ART_URI)+'|'+duration;
+        synchronized(ART_COLORS){
+            Integer cached=ART_COLORS.get(key);
+            if(cached!=null)return cached;
+        }
+        int color=0;
+        try{
+            Bitmap artwork=metadata.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART);
+            if(artwork==null)artwork=metadata.getBitmap(MediaMetadata.METADATA_KEY_ART);
+            if(artwork==null)artwork=metadata.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON);
+            color=sampleColor(artwork);
+        }catch(Throwable ignored){ }
+        if(color!=0)synchronized(ART_COLORS){ART_COLORS.put(key,color);}
+        return color;
+    }
     private static int sampleColor(Drawable icon) {
         if(icon==null)return 0;
         Bitmap bitmap=null;
+        Rect previous=icon.copyBounds();
         try {
-            bitmap=Bitmap.createBitmap(24,24,Bitmap.Config.ARGB_8888);
-            Canvas canvas=new Canvas(bitmap);icon.setBounds(0,0,24,24);icon.draw(canvas);
-            long red=0,green=0,blue=0,weight=0;
-            for(int y=0;y<24;y+=2)for(int x=0;x<24;x+=2) {
-                int pixel=bitmap.getPixel(x,y),alpha=android.graphics.Color.alpha(pixel);
-                if(alpha<128)continue;
-                int r=android.graphics.Color.red(pixel),g=android.graphics.Color.green(pixel),b=android.graphics.Color.blue(pixel);
-                int saturation=Math.max(r,Math.max(g,b))-Math.min(r,Math.min(g,b));
-                if(saturation<24)continue;
-                red+=r*alpha;green+=g*alpha;blue+=b*alpha;weight+=alpha;
-            }
-            if(weight>0)return android.graphics.Color.rgb((int)(red/weight),(int)(green/weight),(int)(blue/weight));
+            bitmap=Bitmap.createBitmap(64,64,Bitmap.Config.ARGB_8888);
+            Canvas canvas=new Canvas(bitmap);icon.setBounds(0,0,64,64);icon.draw(canvas);
+            return sampleColor(bitmap);
         } catch(Throwable ignored) { }
-        finally {if(bitmap!=null)bitmap.recycle();}
+        finally {icon.setBounds(previous);if(bitmap!=null)bitmap.recycle();}
         return 0;
+    }
+    private static int sampleColor(Bitmap bitmap){
+        if(bitmap==null || bitmap.isRecycled())return 0;
+        try{
+            Palette palette=Palette.from(bitmap).generate();
+            Palette.Swatch swatch=palette.getLightMutedSwatch();
+            if(swatch==null)swatch=palette.getVibrantSwatch();
+            if(swatch==null)swatch=palette.getDominantSwatch();
+            return swatch==null?0:swatch.getRgb();
+        }catch(Throwable ignored){return 0;}
     }
     private static void remember(SharedPreferences prefs,String pkg) {
         java.util.Set<String> known=prefs.getStringSet("progress_known_apps",java.util.Collections.emptySet());
