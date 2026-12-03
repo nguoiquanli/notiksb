@@ -46,6 +46,8 @@ import com.google.android.material.textfield.MaterialAutoCompleteTextView;
 import com.google.android.material.textfield.TextInputLayout;
 import android.widget.EditText;
 import android.text.InputType;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.widget.TextView;
 import android.widget.Toast;
 import android.widget.ArrayAdapter;
@@ -140,6 +142,10 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
             if(imeVisible && !now && getCurrentFocus() instanceof EditText)
                 getCurrentFocus().clearFocus();
             imeVisible=now;
+            if(now && getCurrentFocus() instanceof EditText){
+                EditText focused=(EditText)getCurrentFocus();
+                scroll.post(()->ensureFieldVisible(focused));
+            }
             return view.onApplyWindowInsets(insets);
         });
         LinearLayout page=column();
@@ -1087,6 +1093,7 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         params.bottomMargin=dp(10);content.addView(frame,params);
     }
     private void field(String label,String key,String def,boolean numeric) {
+        boolean decimalOffset=decimalOffset(key);
         LinearLayout card=column();card.setPadding(dp(14),dp(9),dp(14),dp(9));card.setBackground(shape(surface,24,border));
         TextView fieldLabel=text(label,14,secondary,false);
         int iconResource=settingsIcon(key);
@@ -1098,14 +1105,50 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         edit.setTextColor(primary);edit.setSelectAllOnFocus(true);
         edit.setBackground(shape(iconSurface,16,0));
         edit.setPadding(dp(14),dp(11),dp(14),dp(11));
-        edit.setText(StatusConfig.prefs(this).getString(key,def));
+        String saved=StatusConfig.prefs(this).getString(key,def);
+        edit.setText(decimalOffset?saved.replace('.',','):saved);
         if(numeric)edit.setInputType(InputType.TYPE_CLASS_NUMBER
                 |((key.equals("progress_circle_x")||key.equals("progress_circle_y")
                     ||key.equals("progress_linear_offset")
                     ||key.equals("network_padding")||key.equals("network_line_gap"))
-                ?InputType.TYPE_NUMBER_FLAG_SIGNED:0));
+                ?InputType.TYPE_NUMBER_FLAG_SIGNED:0)
+                |(decimalOffset?InputType.TYPE_NUMBER_FLAG_DECIMAL:0));
+        if(decimalOffset){
+            Locale locale=Locale.forLanguageTag("vi-VN");
+            edit.setImeHintLocales(new android.os.LocaleList(locale));
+            edit.setKeyListener(android.text.method.DigitsKeyListener.getInstance(locale,true,true));
+            edit.setRawInputType(InputType.TYPE_CLASS_NUMBER|InputType.TYPE_NUMBER_FLAG_SIGNED
+                    |InputType.TYPE_NUMBER_FLAG_DECIMAL);
+            edit.addTextChangedListener(new TextWatcher(){
+                private boolean changing;
+                public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+                public void onTextChanged(CharSequence s,int start,int before,int count){}
+                public void afterTextChanged(Editable value){
+                    if(changing)return;
+                    String source=value.toString().replace('.',',');
+                    StringBuilder clean=new StringBuilder();boolean comma=false;
+                    for(int i=0;i<source.length();i++){
+                        char c=source.charAt(i);
+                        if((c=='-'||c=='+')&&clean.length()==0)clean.append(c);
+                        else if(c==','&&!comma){clean.append(c);comma=true;}
+                        else if(c>='0'&&c<='9'&&(!comma||clean.length()-clean.indexOf(",")<=1))
+                            clean.append(c);
+                    }
+                    String normalized=clean.toString();
+                    if(!normalized.equals(value.toString())){
+                        int cursor=edit.getSelectionStart();changing=true;
+                        edit.setText(normalized);
+                        edit.setSelection(Math.max(0,Math.min(cursor,normalized.length())));
+                        changing=false;
+                    }
+                }
+            });
+        }
         Runnable save=()->saveField(key,edit.getText().toString());
-        edit.setOnFocusChangeListener((v,focus) -> {if(!focus)save.run();});
+        edit.setOnFocusChangeListener((v,focus) -> {
+            if(!focus)save.run();
+            else handler.postDelayed(()->ensureFieldVisible(edit),230);
+        });
         edit.setOnEditorActionListener((v,action,event) -> {
             save.run();edit.clearFocus();
             android.view.inputmethod.InputMethodManager keyboard=
@@ -1163,16 +1206,18 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.bottomMargin=dp(7);content.addView(card,lp);
     }
     private void saveField(String key,String text) {
+        if(decimalOffset(key))text=text.replace(',', '.');
         boolean format=key.equals(StatusConfig.FORMAT) || key.equals(StatusConfig.CLOCK_CUSTOM)
                 || key.equals(StatusConfig.DATE_CUSTOM)||key.startsWith("progress_custom_color");
         if (format && text.length()>100) text=text.substring(0,100);
         if (!format) {
-            try { int number=Integer.parseInt(text);
+            try { if(decimalOffset(key)&&!text.matches("[-+]?[0-9]+(\\.[0-9])?"))return;
+                double number=decimalOffset(key)?Double.parseDouble(text):Integer.parseInt(text);
                 int lower=key.startsWith("progress_circle_x")||key.startsWith("progress_circle_y")
                         ||key.equals("progress_linear_offset")
                         ||key.equals("network_padding")||key.equals("network_line_gap")?-100:0;
                 int upper=key.equals("network_threshold")?100000:100;
-                if(number<lower || number>upper) return; }
+                if(!Double.isFinite(number)||number<lower || number>upper) return; }
             catch(NumberFormatException e) {return;}
         }
         if(text.equals(StatusConfig.prefs(this).getString(key,"")))return;
@@ -1180,6 +1225,22 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         getContentResolver().notifyChange(RuleStore.CONFIG_URI,null);
         if(key.startsWith("progress_"))ActiveListener.refreshProgressState();
         if(requiresRestart(key))markRestart();
+    }
+    private static boolean decimalOffset(String key){
+        return key.equals("progress_circle_x")||key.equals("progress_circle_y")
+                ||key.equals("progress_linear_offset");
+    }
+    private void ensureFieldVisible(EditText edit){
+        if(!edit.isAttachedToWindow() || !edit.hasFocus() || scroll.getHeight()==0)return;
+        int[] field={0,0},viewport={0,0};
+        edit.getLocationOnScreen(field);
+        scroll.getLocationOnScreen(viewport);
+        android.graphics.Rect visible=new android.graphics.Rect();
+        edit.getWindowVisibleDisplayFrame(visible);
+        int bottom=Math.min(viewport[1]+scroll.getHeight()-scroll.getPaddingBottom(),visible.bottom);
+        int excess=field[1]+edit.getHeight()+dp(16)
+                -bottom;
+        if(excess>0)scroll.smoothScrollBy(0,excess);
     }
     private boolean requiresRestart(String key) {
         return key.equals(StatusConfig.DUAL)||key.equals(StatusConfig.LEFT)||key.equals(StatusConfig.RIGHT)

@@ -30,6 +30,7 @@ final class StatusBarHooks {
     private final WeakHashMap<View, Boolean> layouts = new WeakHashMap<>();
     private final WeakHashMap<View, Boolean> leftLayouts = new WeakHashMap<>();
     private final WeakHashMap<View, View[]> nativeLeftOwners = new WeakHashMap<>();
+    private final WeakHashMap<View, Boolean> leftIconPresence = new WeakHashMap<>();
     private final WeakHashMap<View, Integer> nativeWidths = new WeakHashMap<>();
     private final WeakHashMap<View, Integer> nativeCounts = new WeakHashMap<>();
     private final WeakHashMap<View,Boolean> adjustedMediaIcons = new WeakHashMap<>();
@@ -241,12 +242,19 @@ final class StatusBarHooks {
         final int bottomInset=bottomInset(bar);
         final int direction=StatusConfig.bool(config,StatusConfig.LEFT_REVERSE)?-1:1;
         allowOverflow(clock,bar);allowOverflow(iconGroup,bar);
-        clock.setTranslationY(-direction*offset-bottomInset);
+        boolean populated=hasVisibleNotificationIcon(iconGroup);
+        leftIconPresence.put(iconGroup,populated);
+        clock.setTranslationY((populated?-direction*offset:0)-bottomInset);
         iconGroup.setTranslationY(direction*offset-bottomInset);
         nativeLeftOwners.put(iconGroup,new View[]{bar,clock});
         iconGroup.setAlpha(1f);
         bar.getViewTreeObserver().addOnPreDrawListener(()->{
             if(bar.isAttachedToWindow()){
+                boolean hasIcons=hasVisibleNotificationIcon(iconGroup);
+                Boolean before=leftIconPresence.put(iconGroup,hasIcons);
+                if(before==null || before!=hasIcons)
+                    clock.animate().translationY((hasIcons?-direction*offset:0)-bottomInset)
+                            .setDuration(150).start();
                 prepareNativeIconOwner(iconGroup,bar,clock);
                 if(iconGroup instanceof ViewGroup && iconGroup.getClass().getName().contains("NotificationIconContainer"))
                     styleNativeIcons((ViewGroup)iconGroup);
@@ -283,6 +291,17 @@ final class StatusBarHooks {
         });
         main.post(ticker);
         return true;
+    }
+    private static boolean hasVisibleNotificationIcon(View view){
+        if(view.getVisibility()!=View.VISIBLE || view.getAlpha()<0.01f)return false;
+        if(view.getClass().getName().contains("StatusBarIconView"))
+            return view.getWidth()>0 && view.getScaleX()>0.01f;
+        if(view instanceof ViewGroup){
+            ViewGroup group=(ViewGroup)view;
+            for(int i=0;i<group.getChildCount();i++)
+                if(hasVisibleNotificationIcon(group.getChildAt(i)))return true;
+        }
+        return false;
     }
     private void hookNativeIconLimit(ClassLoader loader) {
         try {
@@ -574,7 +593,6 @@ final class StatusBarHooks {
                 return true;
             });
             scaleBattery(bar,battery);
-            battery.setTranslationY((rightEnabled("right_battery",true)?direction*row:-direction*row)-bottomInset(bar));
         } catch (Throwable e) {
             Log.e(TAG,"Right layout failed",e);
         }
@@ -721,7 +739,8 @@ final class StatusBarHooks {
         if(items.isEmpty()) {
             for(int i=0;i<group.getChildCount();i++) {
                 View child=group.getChildAt(i);
-                if(child.getVisibility()==View.VISIBLE && child.getWidth()>0)items.add(child);
+                if(child.getVisibility()==View.VISIBLE && child.getWidth()>0
+                        && (child==battery || child.getAlpha()>0.01f))items.add(child);
             }
         }
         View batteryItem=null;
@@ -742,10 +761,11 @@ final class StatusBarHooks {
             if(rightEnabled("right_"+(isBattery?"battery":iconSlot(item)),isBattery))totalLower+=width;
             else totalUpper+=width;
         }
-        if(batteryItem==null) {
+        if(batteryItem==null && battery.getVisibility()==View.VISIBLE) {
             if(rightEnabled("right_battery",true))totalLower+=batteryWidth;
             else totalUpper+=batteryWidth;
         }
+        boolean oneRow=totalUpper==0 || totalLower==0;
         int batteryGap=dp(bar.getContext(),8);
         boolean batteryDown=rightEnabled("right_battery",true);
         boolean gapNeeded=false;
@@ -766,16 +786,21 @@ final class StatusBarHooks {
             if(isBattery && gapNeeded){if(down)lower+=batteryGap;else upper+=batteryGap;}
             int x=down?lower:upper;
             float shift=x-origin-bounds[0]+(isBattery?width-nativeWidth:0);
-            float y=(down?1:-1)*direction*row-bottomInset(bar);
+            float y=(oneRow?0:(down?1:-1)*direction*row)-bottomInset(bar);
             if(item.getTranslationX()!=shift)item.setTranslationX(shift);
             if(item.getTranslationY()!=y)item.setTranslationY(y);
             if(down)lower+=width;else upper+=width;
+        }
+        if(batteryItem==null && battery.getVisibility()==View.VISIBLE){
+            float y=(oneRow?0:(batteryDown?1:-1)*direction*row)-bottomInset(bar);
+            if(battery.getTranslationY()!=y)battery.setTranslationY(y);
         }
     }
     private static void collectStatusItems(ViewGroup group,View battery,java.util.List<View> result) {
         for(int i=0;i<group.getChildCount();i++) {
             View child=group.getChildAt(i);
-            if(child.getVisibility()!=View.VISIBLE || child.getWidth()<=0)continue;
+            if(child.getVisibility()!=View.VISIBLE || child.getWidth()<=0
+                    || (child!=battery && child.getAlpha()<=0.01f))continue;
             String type=child.getClass().getSimpleName().toLowerCase(java.util.Locale.ROOT);
             String id=name(child);
             if(child==battery || type.contains("statusbariconview") || type.contains("statusbarwifiview")
