@@ -467,10 +467,12 @@ final class StatusBarHooks {
             if(Math.abs(icon.getScaleX()-scale)>0.001f)icon.setScaleX(scale);
             if(Math.abs(icon.getScaleY()-scale)>0.001f)icon.setScaleY(scale);
             boolean media=hasMediaSession(icon);
-            // The media notification's artwork sits slightly below the visual center
-            // of its native icon view on One UI. Keep the correction local to it.
+            // Media artwork is taller than the other notification glyphs. Its
+            // center belongs to the status bar, independent of the icon row.
             if(media){
-                icon.setTranslationY(-2.5f*owner.getResources().getDisplayMetrics().density);
+                View[] parts=nativeLeftOwners.get(owner);
+                if(parts!=null && parts[0].getHeight()>0)
+                    icon.setTranslationY(leftRowTranslation(parts[0],icon,-bottomInset(parts[0])));
                 adjustedMediaIcons.put(icon,true);
             }
             else if(adjustedMediaIcons.remove(icon)!=null)icon.setTranslationY(0f);

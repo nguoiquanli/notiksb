@@ -36,6 +36,7 @@ final class ProgressHooks {
     private WindowManager persistentWindow;
     private ContentObserver persistentObserver;
     private View currentBar;
+    private final Runnable screenshotRecovery=this::recoverProgressWindow;
     private final Runnable windowWatchdog=new Runnable(){@Override public void run(){
         if(persistentView!=null && !persistentView.isAttachedToWindow()){
             try{persistentWindow.removeViewImmediate(persistentView);}catch(Throwable ignored) { }
@@ -60,6 +61,44 @@ final class ProgressHooks {
             });
         } catch(Throwable error){Log.w(TAG,"Status bar progress hook unavailable",error);}
         installLockscreen(loader);
+        installScreenshotRecovery(loader);
+    }
+    private void installScreenshotRecovery(ClassLoader loader) {
+        // One UI can leave an application overlay's surface hidden after a
+        // screenshot even though its View remains attached to WindowManager.
+        for(String name:new String[]{"com.android.systemui.screenshot.ScreenshotController",
+                "com.android.systemui.screenshot.LegacyScreenshotController"})try {
+            Class<?> type=Class.forName(name,false,loader);
+            for(Method method:type.getDeclaredMethods())if(method.getName().equals("handleScreenshot"))
+                module.hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                        .intercept(chain->{
+                            Object result=chain.proceed();
+                            main.removeCallbacks(screenshotRecovery);
+                            main.postDelayed(screenshotRecovery,2500);
+                            return result;
+                        });
+        }catch(Throwable ignored){ }
+    }
+    private void recoverProgressWindow() {
+        ProgressView view=persistentView;
+        WindowManager window=persistentWindow;
+        if(view==null || window==null)return;
+        view.refresh();
+        if(view.getVisibility()!=View.VISIBLE)return;
+        View bar=currentBar;
+        try {
+            WindowManager.LayoutParams params=(WindowManager.LayoutParams)view.getLayoutParams();
+            window.removeViewImmediate(view);
+            window.addView(view,params);
+            view.refresh();
+        }catch(Throwable error){
+            Log.w(TAG,"Progress window recovery failed",error);
+            try{window.removeViewImmediate(view);}catch(Throwable ignored){ }
+            view.stop();persistentView=null;persistentWindow=null;
+            if(bar!=null && bar.isAttachedToWindow()){
+                installed.remove(bar);initialize(bar);
+            }
+        }
     }
     private void installLockscreen(ClassLoader loader) {
         try {
