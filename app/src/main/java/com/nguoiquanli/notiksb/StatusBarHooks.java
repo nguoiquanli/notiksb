@@ -29,6 +29,10 @@ final class StatusBarHooks {
     private final WeakHashMap<View, Gesture> gestures = new WeakHashMap<>();
     private final WeakHashMap<View, Boolean> layouts = new WeakHashMap<>();
     private final WeakHashMap<View, Boolean> leftLayouts = new WeakHashMap<>();
+    private final WeakHashMap<View, Boolean> rightLayouts = new WeakHashMap<>();
+    private final WeakHashMap<View, View[]> rightOwners = new WeakHashMap<>();
+    private final WeakHashMap<View, Long> nextLeftAttempt = new WeakHashMap<>();
+    private final WeakHashMap<View, Long> nextRightAttempt = new WeakHashMap<>();
     private final WeakHashMap<View, View[]> nativeLeftOwners = new WeakHashMap<>();
     private final WeakHashMap<View, Boolean> leftIconPresence = new WeakHashMap<>();
     private final WeakHashMap<View, Integer> nativeWidths = new WeakHashMap<>();
@@ -153,28 +157,76 @@ final class StatusBarHooks {
         int requested=StatusConfig.number(config,StatusConfig.HEIGHT,32,24,72);
         if(StatusConfig.bool(config,StatusConfig.LEFT)||StatusConfig.bool(config,StatusConfig.RIGHT))
             bar.setMinimumHeight(dp(bar.getContext(),requested));
-        if (StatusConfig.bool(config, StatusConfig.LEFT)) retryLeft(bar,0);
-        if (StatusConfig.bool(config, StatusConfig.RIGHT)) layoutRight(bar);
+        android.view.ViewTreeObserver.OnPreDrawListener ready=new android.view.ViewTreeObserver.OnPreDrawListener(){
+            @Override public boolean onPreDraw(){
+                if(!bar.isAttachedToWindow())return true;
+                for(java.util.Map.Entry<View,View[]> entry:
+                        new java.util.ArrayList<>(nativeLeftOwners.entrySet())) {
+                    View[] owner=entry.getValue();
+                    View icon=entry.getKey();
+                    if(icon!=null && owner[0]==bar && (!icon.isAttachedToWindow()
+                            || !owner[1].isAttachedToWindow())){
+                        nativeLeftOwners.remove(icon);
+                        leftIconPresence.remove(icon);
+                        leftLayouts.remove(bar);
+                    }
+                }
+                View[] right=rightOwners.get(bar);
+                if(right!=null && (!right[0].isAttachedToWindow()
+                        || !right[1].isAttachedToWindow())){
+                    rightOwners.remove(bar);rightLayouts.remove(bar);
+                }
+                long now=android.os.SystemClock.uptimeMillis();
+                if(StatusConfig.bool(config,StatusConfig.LEFT) && !leftLayouts.containsKey(bar)
+                        && now>=nextLeftAttempt.getOrDefault(bar,0L)){
+                    nextLeftAttempt.put(bar,now+250);
+                    retryLeft(bar);
+                }
+                if(StatusConfig.bool(config,StatusConfig.RIGHT) && !rightLayouts.containsKey(bar)
+                        && now>=nextRightAttempt.getOrDefault(bar,0L)){
+                    nextRightAttempt.put(bar,now+250);
+                    if(layoutRight(bar))rightLayouts.put(bar,true);
+                }
+                return true;
+            }
+        };
+        bar.getViewTreeObserver().addOnPreDrawListener(ready);
+        bar.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
+            @Override public void onViewAttachedToWindow(View view){}
+            @Override public void onViewDetachedFromWindow(View view){
+                if(bar.getViewTreeObserver().isAlive())
+                    bar.getViewTreeObserver().removeOnPreDrawListener(ready);
+                layouts.remove(bar);leftLayouts.remove(bar);rightLayouts.remove(bar);
+                rightOwners.remove(bar);
+                nextLeftAttempt.remove(bar);nextRightAttempt.remove(bar);
+                for(java.util.Map.Entry<View,View[]> entry:
+                        new java.util.ArrayList<>(nativeLeftOwners.entrySet()))
+                    if(entry.getValue()[0]==bar){
+                        nativeLeftOwners.remove(entry.getKey());leftIconPresence.remove(entry.getKey());
+                    }
+            }
+        });
+        if (StatusConfig.bool(config, StatusConfig.LEFT)) retryLeft(bar);
+        if (StatusConfig.bool(config, StatusConfig.RIGHT) && layoutRight(bar))rightLayouts.put(bar,true);
     }
-    private void retryLeft(View bar,int attempt) {
+    private void retryLeft(View bar) {
         if(!bar.isAttachedToWindow() || leftLayouts.containsKey(bar))return;
-        if(bar.getWidth()==0) {
-            if(attempt<20)bar.postDelayed(()->retryLeft(bar,attempt+1),150);
-            return;
-        }
-        if(layoutLeft(bar)) {leftLayouts.put(bar,true);return;}
-        if(attempt<20)bar.postDelayed(()->retryLeft(bar,attempt+1),150);
-        else Log.w(TAG,"Left layout unavailable after view attachment retries");
+        if(bar.getWidth()>0 && layoutLeft(bar))leftLayouts.put(bar,true);
     }
     private void refresh(Context context) {
         config = StatusConfig.read(context);
         main.post(()->{
             nativeWidths.clear();nativeCounts.clear();
+            nextLeftAttempt.clear();nextRightAttempt.clear();
             for(View view:new java.util.ArrayList<>(layouts.keySet()))
                 if(view.isAttachedToWindow()){
                     if(StatusConfig.bool(config,StatusConfig.LEFT)||StatusConfig.bool(config,StatusConfig.RIGHT))
                         view.setMinimumHeight(dp(view.getContext(),StatusConfig.number(config,StatusConfig.HEIGHT,32,24,72)));
                     view.requestLayout();
+                    if(StatusConfig.bool(config,StatusConfig.LEFT))retryLeft(view);
+                    if(StatusConfig.bool(config,StatusConfig.RIGHT)
+                            && !rightLayouts.containsKey(view) && layoutRight(view))
+                        rightLayouts.put(view,true);
                 }
             for(View[] owner:new java.util.ArrayList<>(nativeLeftOwners.values())){
                 if(owner[1].isAttachedToWindow())renderClock((TextView)owner[1]);
@@ -230,10 +282,10 @@ final class StatusBarHooks {
     private static void detach(View v) { if (v.getParent() instanceof ViewGroup) ((ViewGroup)v.getParent()).removeView(v); }
     private int dp(Context c,int value) { return (int)(value*c.getResources().getDisplayMetrics().density+.5f); }
     private boolean layoutLeft(View bar) {
-        TextView candidate=findClock(bar);
-        final TextView clock=candidate!=null?candidate:findClock(bar,false);
+        final TextView clock=findClock(bar);
         View icons=findVisible(bar,"notificationiconcontainer");
         if(icons==null)icons=findVisible(bar,"notification_icon_area","start_side_notif");
+        if(icons==null)icons=find(bar,"notificationiconcontainer");
         if(clock==null || icons==null || icons==clock) {
             if(bar.getWidth()>0)Log.w(TAG,"Left layout: native clock or icons missing");return false;
         }
@@ -248,8 +300,16 @@ final class StatusBarHooks {
         iconGroup.setTranslationY(direction*offset-bottomInset);
         nativeLeftOwners.put(iconGroup,new View[]{bar,clock});
         iconGroup.setAlpha(1f);
-        bar.getViewTreeObserver().addOnPreDrawListener(()->{
-            if(bar.isAttachedToWindow()){
+        bar.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener(){
+            @Override public boolean onPreDraw(){
+                if(!bar.isAttachedToWindow() || !clock.isAttachedToWindow()
+                        || !iconGroup.isAttachedToWindow()){
+                    if(bar.getViewTreeObserver().isAlive())
+                        bar.getViewTreeObserver().removeOnPreDrawListener(this);
+                    nativeLeftOwners.remove(iconGroup);leftIconPresence.remove(iconGroup);
+                    leftLayouts.remove(bar);
+                    return true;
+                }
                 boolean hasIcons=hasVisibleNotificationIcon(iconGroup);
                 Boolean before=leftIconPresence.put(iconGroup,hasIcons);
                 if(before==null || before!=hasIcons)
@@ -258,8 +318,8 @@ final class StatusBarHooks {
                 prepareNativeIconOwner(iconGroup,bar,clock);
                 if(iconGroup instanceof ViewGroup && iconGroup.getClass().getName().contains("NotificationIconContainer"))
                     styleNativeIcons((ViewGroup)iconGroup);
+                return true;
             }
-            return true;
         });
         prepareNativeIconOwner(iconGroup,bar,clock);
         clock.addTextChangedListener(new android.text.TextWatcher() {
@@ -558,17 +618,17 @@ final class StatusBarHooks {
         }
         return x;
     }
-    private void layoutRight(View bar) {
+    private boolean layoutRight(View bar) {
         View icons=find(bar,"statusicons");
         if(icons==null) icons=find(bar,"system_icons");
         View battery=findBattery(bar);
         if (icons==null || battery==null || icons==battery || !(battery.getParent() instanceof ViewGroup)) {
-            Log.w(TAG,"Right layout: native icon/battery views missing or unsupported"); return;
+            return false;
         }
         // On Samsung the battery often belongs to the system icon group. Moving that view
         // removes it from the owner's update path. Preserve ownership and move it visually.
         if (isAncestor(icons,battery) || isAncestor(battery,icons)) {
-            layoutNestedRight(bar,icons,battery); return;
+            return layoutNestedRight(bar,icons,battery);
         }
         try {
             int row=dp(bar.getContext(),8+StatusConfig.number(config,StatusConfig.ROW_GAP,2,0,16)/2);
@@ -581,20 +641,38 @@ final class StatusBarHooks {
                 icons.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or_,ob) -> {
                     positionRightChildren(bar,group,battery,row,direction);
                 });
-                group.getViewTreeObserver().addOnPreDrawListener(()->{
-                    if(bar.isAttachedToWindow())positionRightChildren(bar,group,battery,row,direction);
-                    return true;
+                group.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener(){
+                    @Override public boolean onPreDraw(){
+                        if(!bar.isAttachedToWindow() || !group.isAttachedToWindow()
+                                || !battery.isAttachedToWindow()){
+                            if(group.getViewTreeObserver().isAlive())
+                                group.getViewTreeObserver().removeOnPreDrawListener(this);
+                            return true;
+                        }
+                        positionRightChildren(bar,group,battery,row,direction);
+                        return true;
+                    }
                 });
                 positionRightChildren(bar,group,battery,row,direction);
             }
             battery.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or_,ob)->scaleBattery(bar,battery));
-            bar.getViewTreeObserver().addOnPreDrawListener(()->{
-                if(bar.isAttachedToWindow())scaleBattery(bar,battery);
-                return true;
+            bar.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener(){
+                @Override public boolean onPreDraw(){
+                    if(!bar.isAttachedToWindow() || !battery.isAttachedToWindow()){
+                        if(bar.getViewTreeObserver().isAlive())
+                            bar.getViewTreeObserver().removeOnPreDrawListener(this);
+                        return true;
+                    }
+                    scaleBattery(bar,battery);
+                    return true;
+                }
             });
             scaleBattery(bar,battery);
+            rightOwners.put(bar,new View[]{icons,battery});
+            return true;
         } catch (Throwable e) {
             Log.e(TAG,"Right layout failed",e);
+            return false;
         }
     }
     private boolean rightEnabled(String key, boolean defaultValue) {
@@ -615,7 +693,7 @@ final class StatusBarHooks {
         }
         return nativeBattery;
     }
-    private void layoutNestedRight(View bar, View icons, View battery) {
+    private boolean layoutNestedRight(View bar, View icons, View battery) {
         try {
             int row=dp(bar.getContext(),8+StatusConfig.number(config,StatusConfig.ROW_GAP,2,0,16)/2);
             int direction=StatusConfig.bool(config,StatusConfig.RIGHT_REVERSE)?-1:1;
@@ -629,17 +707,35 @@ final class StatusBarHooks {
                 if (!bar.isAttachedToWindow()) return;
                 if(icons instanceof ViewGroup) positionRightChildren(bar,(ViewGroup)icons,battery,row,direction);
             });
-            if(icons instanceof ViewGroup)((ViewGroup)icons).getViewTreeObserver().addOnPreDrawListener(()->{
-                if(bar.isAttachedToWindow())positionRightChildren(bar,(ViewGroup)icons,battery,row,direction);
-                return true;
+            if(icons instanceof ViewGroup)((ViewGroup)icons).getViewTreeObserver().addOnPreDrawListener(
+                    new android.view.ViewTreeObserver.OnPreDrawListener(){
+                @Override public boolean onPreDraw(){
+                    if(!bar.isAttachedToWindow() || !icons.isAttachedToWindow()
+                            || !battery.isAttachedToWindow()){
+                        if(icons.getViewTreeObserver().isAlive())
+                            icons.getViewTreeObserver().removeOnPreDrawListener(this);
+                        return true;
+                    }
+                    positionRightChildren(bar,(ViewGroup)icons,battery,row,direction);
+                    return true;
+                }
             });
             if(icons instanceof ViewGroup) positionRightChildren(bar,(ViewGroup)icons,battery,row,direction);
-            bar.getViewTreeObserver().addOnPreDrawListener(()->{
-                if(bar.isAttachedToWindow())scaleBattery(bar,battery);
-                return true;
+            bar.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener(){
+                @Override public boolean onPreDraw(){
+                    if(!bar.isAttachedToWindow() || !battery.isAttachedToWindow()){
+                        if(bar.getViewTreeObserver().isAlive())
+                            bar.getViewTreeObserver().removeOnPreDrawListener(this);
+                        return true;
+                    }
+                    scaleBattery(bar,battery);
+                    return true;
+                }
             });
             scaleBattery(bar,battery);
-        } catch(Throwable error) { Log.e(TAG,"Nested right layout failed",error); }
+            rightOwners.put(bar,new View[]{icons,battery});
+            return true;
+        } catch(Throwable error) { Log.e(TAG,"Nested right layout failed",error);return false; }
     }
     private void scaleBattery(View bar,View battery){
         if(battery.getWidth()<=0 || battery.getHeight()<=0)return;
