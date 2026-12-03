@@ -174,6 +174,7 @@ final class ProgressHooks {
         if(!(bar instanceof ViewGroup)||!bar.isAttachedToWindow()||installed.containsKey(bar))return;
         currentBar=bar;
         ProgressView view=persistentView!=null?persistentView:new ProgressView(bar.getContext(),false);
+        view.statusBarHost=bar;
         WindowManager wm=(WindowManager)bar.getContext().getSystemService(Context.WINDOW_SERVICE);
         boolean windowAdded=persistentView!=null;
         if(!windowAdded && wm!=null){
@@ -262,10 +263,12 @@ final class ProgressHooks {
         private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Handler handler=new Handler(Looper.getMainLooper());
         private final Runnable tick=new Runnable(){@Override public void run(){
-            if(!eligible())refresh();else{invalidate();handler.postDelayed(this,1000);}
+            if(!eligible() || getVisibility()!=VISIBLE || getAlpha()<0.99f)refresh();
+            else{invalidate();handler.postDelayed(this,1000);}
         }};
         private Map<String,String> config=new HashMap<>(),state=new HashMap<>();
         int barHeight=32;
+        private View statusBarHost;
         private final boolean accessibilityOwner;
         private final boolean lockOnly;
         ProgressView(Context context,boolean accessibilityOwner){this(context,accessibilityOwner,false);}
@@ -276,8 +279,8 @@ final class ProgressHooks {
         void refresh() {
             config=StatusConfig.read(getContext());Map<String,String> next=read(getContext());
             handler.removeCallbacks(tick);
+            state=next;
             if(eligible(next)){
-                state=next;
                 if(getVisibility()!=VISIBLE){
                     animate().cancel();setAlpha(0f);setVisibility(VISIBLE);
                     animate().alpha(1f).setDuration(220).start();
@@ -287,9 +290,15 @@ final class ProgressHooks {
                 invalidate();handler.postDelayed(tick,1000);
             }else if(getVisibility()==VISIBLE){
                 animate().cancel();animate().alpha(0f).setDuration(420).withEndAction(()->{
-                    setVisibility(INVISIBLE);state=new HashMap<>();
+                    if(!eligible(state))setVisibility(INVISIBLE);
                 }).start();
             }
+            // An immersive app can hide the bar without changing notification
+            // state. Keep observing until the bar becomes visible again.
+            if(statusBarHost!=null && StatusConfig.bool(config,"progress_hide_fullscreen")
+                    && next.containsKey("kind")
+                    && number(next,"expires",0)>SystemClock.elapsedRealtime()
+                    && !eligible(next))handler.postDelayed(tick,1000);
         }
         void stop(){handler.removeCallbacks(tick);animate().cancel();}
         private boolean eligible(){return eligible(state);}
@@ -304,9 +313,16 @@ final class ProgressHooks {
             // reserved for the lock screen or as a fallback when neither exists.
             if(accessibilityOwner && (RuleStore.isSystemUiActive(getContext())
                     || !locked && android.provider.Settings.canDrawOverlays(getContext())))return false;
-            if(!locked && StatusConfig.bool(config,"progress_hide_fullscreen")
-                    && getRootWindowInsets()!=null
-                    && !getRootWindowInsets().isVisible(android.view.WindowInsets.Type.statusBars()))return false;
+            if(!locked && StatusConfig.bool(config,"progress_hide_fullscreen")){
+                View bar=statusBarHost;
+                if(bar!=null){
+                    if(!bar.isAttachedToWindow() || !bar.isShown()
+                            || bar.getWindowVisibility()!=VISIBLE || bar.getAlpha()<=0.01f)
+                        return false;
+                }else if(getRootWindowInsets()!=null
+                        && !getRootWindowInsets().isVisible(
+                                android.view.WindowInsets.Type.statusBars()))return false;
+            }
             if(locked
                     && !StatusConfig.bool(config,"progress_lockscreen"))return false;
             long expiry=number(candidate,"expires",0);
