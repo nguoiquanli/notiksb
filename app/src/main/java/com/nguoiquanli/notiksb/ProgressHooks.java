@@ -39,6 +39,10 @@ final class ProgressHooks {
     private WindowManager persistentWindow;
     private ContentObserver persistentObserver;
     private View currentBar;
+    // SystemUI's own status-bar window state tracks immersive apps even when
+    // the detached progress window and PhoneStatusBarView remain visible.
+    private volatile boolean barWindowStateKnown;
+    private volatile int barWindowState;
     private final Runnable screenshotRecovery=this::recoverProgressWindow;
     private final Runnable windowWatchdog=new Runnable(){@Override public void run(){
         if(persistentView!=null && !persistentView.isAttachedToWindow()){
@@ -53,6 +57,7 @@ final class ProgressHooks {
     }};
     ProgressHooks(XposedModule module){this.module=module;}
     void install(ClassLoader loader) {
+        installStatusBarWindowState(loader);
         try {
             Class<?> type=Class.forName("com.android.systemui.statusbar.phone.PhoneStatusBarView",false,loader);
             Method attach=type.getDeclaredMethod("onAttachedToWindow");
@@ -65,6 +70,32 @@ final class ProgressHooks {
         } catch(Throwable error){Log.w(TAG,"Status bar progress hook unavailable",error);}
         installLockscreen(loader);
         installScreenshotRecovery(loader);
+    }
+    private void installStatusBarWindowState(ClassLoader loader) {
+        try {
+            Class<?> queue=Class.forName("com.android.systemui.statusbar.CommandQueue",false,loader);
+            Method setWindowState=queue.getDeclaredMethod("setWindowState",
+                    int.class,int.class,int.class);
+            module.hook(setWindowState).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE)
+                    .intercept(chain->{
+                        Object result=chain.proceed();
+                        int display=(Integer)chain.getArg(0);
+                        int window=(Integer)chain.getArg(1);
+                        int state=(Integer)chain.getArg(2);
+                        if(window==1)main.post(()->{
+                            View bar=currentBar;
+                            if(bar!=null && bar.getDisplay()!=null
+                                    && bar.getDisplay().getDisplayId()!=display)return;
+                            barWindowState=state;
+                            barWindowStateKnown=true;
+                            if(persistentView!=null){
+                                persistentView.systemStatusBarVisible=state==0;
+                                persistentView.refresh();
+                            }
+                        });
+                        return result;
+                    });
+        }catch(Throwable error){Log.w(TAG,"Status bar window state unavailable",error);}
     }
     private void installScreenshotRecovery(ClassLoader loader) {
         // One UI can leave an application overlay's surface hidden after a
@@ -175,6 +206,7 @@ final class ProgressHooks {
         currentBar=bar;
         ProgressView view=persistentView!=null?persistentView:new ProgressView(bar.getContext(),false);
         view.statusBarHost=bar;
+        view.systemStatusBarVisible=!barWindowStateKnown || barWindowState==0;
         WindowManager wm=(WindowManager)bar.getContext().getSystemService(Context.WINDOW_SERVICE);
         boolean windowAdded=persistentView!=null;
         if(!windowAdded && wm!=null){
@@ -269,6 +301,7 @@ final class ProgressHooks {
         private Map<String,String> config=new HashMap<>(),state=new HashMap<>();
         int barHeight=32;
         private View statusBarHost;
+        private boolean systemStatusBarVisible=true;
         private final boolean accessibilityOwner;
         private final boolean lockOnly;
         ProgressView(Context context,boolean accessibilityOwner){this(context,accessibilityOwner,false);}
@@ -316,7 +349,7 @@ final class ProgressHooks {
             if(!locked && StatusConfig.bool(config,"progress_hide_fullscreen")){
                 View bar=statusBarHost;
                 if(bar!=null){
-                    if(!bar.isAttachedToWindow() || !bar.isShown()
+                    if(!systemStatusBarVisible || !bar.isAttachedToWindow() || !bar.isShown()
                             || bar.getWindowVisibility()!=VISIBLE || bar.getAlpha()<=0.01f)
                         return false;
                 }else if(getRootWindowInsets()!=null

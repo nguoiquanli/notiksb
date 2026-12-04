@@ -13,9 +13,11 @@ import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.content.res.ColorStateList;
@@ -1093,7 +1095,7 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         TextInputLayout box=new TextInputLayout(this);
         boolean appColor=key.startsWith("progress_color_") && !key.equals("progress_color_mode");
         String appKey=appColor?"progress_app_"+key.substring("progress_color_".length()):null;
-        if(appColor){box.setStartIconDrawable(appIcon(key.substring("progress_color_".length())));
+        if(appColor){box.setStartIconDrawable(smallAppIcon(key.substring("progress_color_".length())));
             box.setStartIconTintList(null);}
         else if(settingsIcon(key)!=0){box.setStartIconDrawable(settingsIcon(key));box.setStartIconTintList(ColorStateList.valueOf(accent));}
         box.setHint(t(title));
@@ -1638,6 +1640,17 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         catch (PackageManager.NameNotFoundException ignored) {
             return getPackageManager().getDefaultActivityIcon();
         }
+    }
+    private Drawable smallAppIcon(String pkg) {
+        int size=dp(24);
+        Bitmap bitmap=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888);
+        Drawable icon=appIcon(pkg);
+        android.graphics.Rect bounds=icon.copyBounds();
+        try {
+            icon.setBounds(0,0,size,size);
+            icon.draw(new Canvas(bitmap));
+        } finally {icon.setBounds(bounds);}
+        return new BitmapDrawable(getResources(),bitmap);
     }
     private Drawable appIcon(String pkg,List<Item> items) {
         try { return getPackageManager().getApplicationIcon(pkg); }
