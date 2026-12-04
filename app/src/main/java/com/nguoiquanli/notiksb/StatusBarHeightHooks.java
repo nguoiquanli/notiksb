@@ -50,7 +50,7 @@ final class StatusBarHeightHooks {
         try { settings=StatusConfig.read(context); }
         finally { reading.remove(); }
         if(!StatusConfig.bool(settings,StatusConfig.LEFT) && !StatusConfig.bool(settings,StatusConfig.RIGHT))return nativeHeight;
-        int dp=StatusConfig.number(settings,StatusConfig.HEIGHT,32,24,72);
+        int dp=StatusConfig.number(settings,StatusConfig.HEIGHT,35,24,72);
         int px=(int)(dp*context.getResources().getDisplayMetrics().density+.5f);
         return Math.max(nativeHeight,px);
     }

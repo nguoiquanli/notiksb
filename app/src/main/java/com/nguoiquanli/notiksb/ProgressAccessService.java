@@ -55,7 +55,7 @@ public final class ProgressAccessService extends AccessibilityService {
     private void refresh(){
         if(progress==null)return;
         java.util.Map<String,String> config=StatusConfig.read(this);
-        int nominal=StatusConfig.number(config,StatusConfig.HEIGHT,32,24,72);
+        int nominal=StatusConfig.number(config,StatusConfig.HEIGHT,35,24,72);
         progress.barHeight=Math.round(nominal*getResources().getDisplayMetrics().density);
         progress.refresh();
     }

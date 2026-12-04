@@ -155,7 +155,7 @@ final class StatusBarHooks {
                     } });
         }
         if (layouts.put(bar, true) != null) return;
-        int requested=StatusConfig.number(config,StatusConfig.HEIGHT,32,24,72);
+        int requested=StatusConfig.number(config,StatusConfig.HEIGHT,35,24,72);
         if(StatusConfig.bool(config,StatusConfig.LEFT)||StatusConfig.bool(config,StatusConfig.RIGHT))
             bar.setMinimumHeight(dp(bar.getContext(),requested));
         android.view.ViewTreeObserver.OnPreDrawListener ready=new android.view.ViewTreeObserver.OnPreDrawListener(){
@@ -222,7 +222,7 @@ final class StatusBarHooks {
             for(View view:new java.util.ArrayList<>(layouts.keySet()))
                 if(view.isAttachedToWindow()){
                     if(StatusConfig.bool(config,StatusConfig.LEFT)||StatusConfig.bool(config,StatusConfig.RIGHT))
-                        view.setMinimumHeight(dp(view.getContext(),StatusConfig.number(config,StatusConfig.HEIGHT,32,24,72)));
+                        view.setMinimumHeight(dp(view.getContext(),StatusConfig.number(config,StatusConfig.HEIGHT,35,24,72)));
                     view.requestLayout();
                     if(StatusConfig.bool(config,StatusConfig.LEFT))retryLeft(view);
                     if(StatusConfig.bool(config,StatusConfig.RIGHT)
@@ -291,7 +291,7 @@ final class StatusBarHooks {
             if(bar.getWidth()>0)Log.w(TAG,"Left layout: native clock or icons missing");return false;
         }
         final View iconGroup=icons;
-        final int offset=dp(bar.getContext(),8+StatusConfig.number(config,StatusConfig.ROW_GAP,2,0,16)/2);
+        final int offset=dp(bar.getContext(),8+StatusConfig.number(config,StatusConfig.ROW_GAP,0,0,16)/2);
         final int bottomInset=bottomInset(bar);
         final int direction=StatusConfig.bool(config,StatusConfig.LEFT_REVERSE)?-1:1;
         allowOverflow(clock,bar);allowOverflow(iconGroup,bar);
@@ -729,7 +729,7 @@ final class StatusBarHooks {
             return layoutNestedRight(bar,icons,battery);
         }
         try {
-            int row=dp(bar.getContext(),8+StatusConfig.number(config,StatusConfig.ROW_GAP,2,0,16)/2);
+            int row=dp(bar.getContext(),8+StatusConfig.number(config,StatusConfig.ROW_GAP,0,0,16)/2);
             int direction=StatusConfig.bool(config,StatusConfig.RIGHT_REVERSE)?-1:1;
             allowOverflow(icons,bar);
             allowOverflow(battery,bar);
@@ -793,7 +793,7 @@ final class StatusBarHooks {
     }
     private boolean layoutNestedRight(View bar, View icons, View battery) {
         try {
-            int row=dp(bar.getContext(),8+StatusConfig.number(config,StatusConfig.ROW_GAP,2,0,16)/2);
+            int row=dp(bar.getContext(),8+StatusConfig.number(config,StatusConfig.ROW_GAP,0,0,16)/2);
             int direction=StatusConfig.bool(config,StatusConfig.RIGHT_REVERSE)?-1:1;
             icons.setClipToOutline(false);
             if(icons instanceof ViewGroup) {
@@ -837,7 +837,7 @@ final class StatusBarHooks {
     }
     private void scaleBattery(View bar,View battery){
         if(battery.getWidth()<=0 || battery.getHeight()<=0)return;
-        int width=StatusConfig.number(config,StatusConfig.BATTERY_WIDTH,24,12,52);
+        int width=StatusConfig.number(config,StatusConfig.BATTERY_WIDTH,24,12,80);
         int height=StatusConfig.number(config,StatusConfig.BATTERY_HEIGHT,14,8,30);
         if(battery.getScaleX()!=1f)battery.setScaleX(1f);
         if(battery.getScaleY()!=1f)battery.setScaleY(1f);
@@ -903,7 +903,7 @@ final class StatusBarHooks {
     }
 
     private int bottomInset(View bar){
-        return dp(bar.getContext(),StatusConfig.number(config,StatusConfig.BOTTOM_INSET,2,0,12));
+        return dp(bar.getContext(),StatusConfig.number(config,StatusConfig.BOTTOM_INSET,0,0,12));
     }
 
     private static android.graphics.drawable.Drawable findSamsungDrawable(View bar){
@@ -927,7 +927,7 @@ final class StatusBarHooks {
         scaleBattery(bar,battery);
         float indicatorScale=StatusConfig.number(config,StatusConfig.INDICATOR_SIZE,100,50,200)/100f;
         int batteryWidth=batteryArtworks.containsKey(battery)
-                ?dp(bar.getContext(),StatusConfig.number(config,StatusConfig.BATTERY_WIDTH,24,12,52))
+                ?dp(bar.getContext(),StatusConfig.number(config,StatusConfig.BATTERY_WIDTH,24,12,80))
                 :Math.max(1,battery.getWidth());
         java.util.ArrayList<View> items=new java.util.ArrayList<>();
         collectStatusItems(group,battery,items);

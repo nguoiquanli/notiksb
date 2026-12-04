@@ -183,7 +183,7 @@ final class ProgressHooks {
             int screenHeight=root.getResources().getDisplayMetrics().heightPixels;
             view.layout(-origin[0],-origin[1],screenWidth-origin[0],screenHeight-origin[1]);
             Map<String,String> settings=StatusConfig.read(root.getContext());
-            int height=StatusConfig.number(settings,StatusConfig.HEIGHT,32,24,72);
+            int height=StatusConfig.number(settings,StatusConfig.HEIGHT,35,24,72);
             view.barHeight=Math.max(1,Math.round(height*root.getResources().getDisplayMetrics().density));
             view.refresh();
         };
@@ -249,7 +249,7 @@ final class ProgressHooks {
         if(!independent)((ViewGroup)bar).getOverlay().add(view);
         Runnable size=()->{
             Map<String,String> settings=StatusConfig.read(bar.getContext());
-            int nominal=StatusConfig.number(settings,StatusConfig.HEIGHT,32,24,72);
+            int nominal=StatusConfig.number(settings,StatusConfig.HEIGHT,35,24,72);
             int height=Math.round(nominal*bar.getResources().getDisplayMetrics().density);
             android.view.WindowInsets insets=bar.getRootWindowInsets();
             if(!settings.containsKey(StatusConfig.HEIGHT) && insets!=null){
@@ -448,7 +448,7 @@ final class ProgressHooks {
             vertical=Math.max(-100f,Math.min(100f,vertical));
             // Keep the punch-hole center at its native position when the user
             // changes the double status bar height. Only the linear style follows it.
-            float y=dp(32)/2f-dp(3)+0.6f*getResources().getDisplayMetrics().density
+            float y=dp(32)/2f-dp(3)+4.6f*getResources().getDisplayMetrics().density
                     +vertical*getResources().getDisplayMetrics().density;
             float radius=size/2f;
             RectF ring=new RectF(x-radius+thick/2,y-radius+thick/2,

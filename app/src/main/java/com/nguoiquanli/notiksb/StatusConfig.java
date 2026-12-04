@@ -44,9 +44,9 @@ final class StatusConfig {
         boolean dual=p.getBoolean(DUAL,left||right);
         return dual+"|"+left+"|"+right+"|"
                 +p.getBoolean(LEFT_REVERSE,false)+"|"+p.getBoolean(RIGHT_REVERSE,false)+"|"
-                +storedNumber(p,ROW_GAP,2,0,16)+"|"
-                +storedNumber(p,BOTTOM_INSET,2,0,12)+"|"
-                +storedNumber(p,HEIGHT,32,24,72)+"|"
+                +storedNumber(p,ROW_GAP,0,0,16)+"|"
+                +storedNumber(p,BOTTOM_INSET,0,0,12)+"|"
+                +storedNumber(p,HEIGHT,35,24,72)+"|"
                 +p.getBoolean("right_battery",true);
     }
     private static int storedNumber(SharedPreferences p,String key,int fallback,int low,int high) {

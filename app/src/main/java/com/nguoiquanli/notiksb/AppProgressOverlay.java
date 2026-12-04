@@ -57,7 +57,7 @@ final class AppProgressOverlay {
             }
         }
         java.util.Map<String,String> config=StatusConfig.read(context);
-        view.barHeight=Math.round(StatusConfig.number(config,StatusConfig.HEIGHT,32,24,72)
+        view.barHeight=Math.round(StatusConfig.number(config,StatusConfig.HEIGHT,35,24,72)
                 *context.getResources().getDisplayMetrics().density);
         view.refresh();
     }

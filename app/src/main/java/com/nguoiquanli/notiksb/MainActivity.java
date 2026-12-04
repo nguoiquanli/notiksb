@@ -756,9 +756,9 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
             indicatorOption("Các biểu tượng khác","Các biểu tượng hệ thống chưa được liệt kê", "right_other",false);
             return;
         }
-        field("Khoảng cách hai hàng (dp)",StatusConfig.ROW_GAP,"2",true);
-        field("Khoảng cách với mép dưới (dp)",StatusConfig.BOTTOM_INSET,"2",true);
-        field("Chiều cao thanh trạng thái (dp)",StatusConfig.HEIGHT,"32",true);
+            field("Khoảng cách hai hàng (dp)",StatusConfig.ROW_GAP,"0",true);
+            field("Khoảng cách với mép dưới (dp)",StatusConfig.BOTTOM_INSET,"0",true);
+            field("Chiều cao thanh trạng thái (dp)",StatusConfig.HEIGHT,"35",true);
         field("Đệm bên trái (dp)",StatusConfig.LEFT_PADDING,"20",true);
         field("Đệm bên phải (dp)",StatusConfig.RIGHT_PADDING,"20",true);
     }
@@ -1232,6 +1232,7 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
                         ||key.equals("network_padding")||key.equals("network_line_gap")?-100:
                         key.equals(StatusConfig.INDICATOR_SIZE)?50:0;
                 int upper=key.equals("network_threshold")?100000:
+                        key.equals(StatusConfig.BATTERY_WIDTH)?80:
                         key.equals(StatusConfig.INDICATOR_SIZE)?200:100;
                 if(number<lower || number>upper) return; }
             catch(NumberFormatException e) {return;}
