@@ -199,6 +199,8 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         migrateClockSettings();
         migrateOldRules();
         android.content.SharedPreferences prefs = restartPrefs();
+        if(!prefs.contains("restart_baseline"))
+            prefs.edit().putString("restart_baseline",StatusConfig.restartSignature(this)).apply();
         if (prefs.getInt("expand_engine_version", 0) < 9) {
             prefs.edit().putInt("expand_engine_version", 9)
                     .putLong("restart_requested_generation",
@@ -727,6 +729,8 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
             section("Kích thước biểu tượng pin","");
             field("Chiều rộng pin (dp)",StatusConfig.BATTERY_WIDTH,"24",true);
             field("Chiều cao pin (dp)",StatusConfig.BATTERY_HEIGHT,"14",true);
+            section("Kích thước biểu tượng chỉ báo","");
+            field("Kích thước chỉ báo (%; 100 = gốc)",StatusConfig.INDICATOR_SIZE,"100",true);
             section("Khác","");
             option("Đảo hai hàng bên phải",StatusConfig.RIGHT_REVERSE,false);
         }
@@ -1225,8 +1229,10 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
             try { int number=Integer.parseInt(text);
                 int lower=key.startsWith("progress_circle_x")||key.startsWith("progress_circle_y")
                         ||key.equals("progress_linear_offset")
-                        ||key.equals("network_padding")||key.equals("network_line_gap")?-100:0;
-                int upper=key.equals("network_threshold")?100000:100;
+                        ||key.equals("network_padding")||key.equals("network_line_gap")?-100:
+                        key.equals(StatusConfig.INDICATOR_SIZE)?50:0;
+                int upper=key.equals("network_threshold")?100000:
+                        key.equals(StatusConfig.INDICATOR_SIZE)?200:100;
                 if(number<lower || number>upper) return; }
             catch(NumberFormatException e) {return;}
         }
@@ -1253,12 +1259,15 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
         return key.equals(StatusConfig.DUAL)||key.equals(StatusConfig.LEFT)||key.equals(StatusConfig.RIGHT)
                 ||key.equals(StatusConfig.LEFT_REVERSE)||key.equals(StatusConfig.RIGHT_REVERSE)
                 ||key.equals(StatusConfig.ROW_GAP)||key.equals(StatusConfig.BOTTOM_INSET)
-                ||key.equals("right_battery");
+                ||key.equals("right_battery")||key.equals(StatusConfig.HEIGHT);
     }
     private void markRestart() {
         android.content.SharedPreferences prefs=restartPrefs();
+        String baseline=prefs.getString("restart_baseline",null);
+        boolean changed=baseline==null || !baseline.equals(StatusConfig.restartSignature(this));
+        boolean pending=changed || prefs.getBoolean("restart_install_pending",false);
         prefs.edit().putLong("restart_requested_generation",prefs.getLong("systemui_generation",0))
-                .putBoolean("restart_pending",true).apply();renderRestartPrompt();
+                .putBoolean("restart_pending",pending).apply();renderRestartPrompt();
     }
 
     private void addGroup(String pkg, List<Item> group, Set<Rule> pinned, Set<Rule> expanded) {
@@ -1449,6 +1458,7 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
                         .putLong("restart_requested_generation",
                                 prefs.getLong("systemui_generation", 0))
                         .putLong("restart_update_grace_until",System.currentTimeMillis()+10000)
+                        .putBoolean("restart_install_pending",true)
                         .putBoolean("restart_pending", true).apply();
             }
         } catch (android.content.pm.PackageManager.NameNotFoundException ignored) { }
@@ -1469,6 +1479,7 @@ public final class MainActivity extends androidx.appcompat.app.AppCompatActivity
                 return;
             }
             prefs.edit().putBoolean("restart_pending", false)
+                    .putBoolean("restart_install_pending",false)
                     .remove("restart_update_grace_until").apply();
             renderRestartPrompt();
         }

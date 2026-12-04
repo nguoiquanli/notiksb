@@ -20,6 +20,7 @@ final class StatusConfig {
     static final String DATE_POSITION="date_position", DATE_STYLE="date_style", DATE_CUSTOM="date_custom";
     static final String DATE_BOLD="date_bold", DATE_SIZE="date_size", DATE_GAP="date_gap";
     static final String BATTERY_WIDTH = "battery_width", BATTERY_HEIGHT = "battery_height";
+    static final String INDICATOR_SIZE = "right_indicator_size";
     static SharedPreferences prefs(Context c) { return c.createDeviceProtectedStorageContext().getSharedPreferences("statusbar", 0); }
     static Map<String,String> read(Context c) {
         Map<String,String> result = new HashMap<>();
@@ -36,5 +37,20 @@ final class StatusConfig {
     static int number(Map<String,String> m, String key, int def, int low, int high) {
         try { return Math.max(low, Math.min(high, Integer.parseInt(m.get(key)))); }
         catch (Exception ignored) { return def; }
+    }
+    static String restartSignature(Context context) {
+        SharedPreferences p=prefs(context);
+        boolean left=p.getBoolean(LEFT,false),right=p.getBoolean(RIGHT,false);
+        boolean dual=p.getBoolean(DUAL,left||right);
+        return dual+"|"+left+"|"+right+"|"
+                +p.getBoolean(LEFT_REVERSE,false)+"|"+p.getBoolean(RIGHT_REVERSE,false)+"|"
+                +storedNumber(p,ROW_GAP,2,0,16)+"|"
+                +storedNumber(p,BOTTOM_INSET,2,0,12)+"|"
+                +storedNumber(p,HEIGHT,32,24,72)+"|"
+                +p.getBoolean("right_battery",true);
+    }
+    private static int storedNumber(SharedPreferences p,String key,int fallback,int low,int high) {
+        try{return Math.max(low,Math.min(high,Integer.parseInt(p.getString(key,""+fallback))));}
+        catch(RuntimeException ignored){return fallback;}
     }
 }

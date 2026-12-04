@@ -26,6 +26,8 @@ final class UiStrings {
             {"Đồng hồ, ngày, biểu tượng và kích thước","Clock, date, icons, and dimensions"},
             {"Đồng hồ, ngày và icon thông báo","Clock, date, and notification icons"},
             {"Pin và các biểu tượng chỉ báo","Battery and system indicators"},
+            {"Kích thước biểu tượng chỉ báo","Indicator icon size"},
+            {"Kích thước chỉ báo (%; 100 = gốc)","Indicator size (%; 100 = original)"},
             {"Biểu tượng chỉ báo","Indicator icons"},
             {"Chọn các biểu tượng chuyển xuống hàng dưới","Choose icons for the lower row"},
             {"Kích thước biểu tượng pin","Battery icon size"},

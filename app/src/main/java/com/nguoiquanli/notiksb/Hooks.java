@@ -118,15 +118,19 @@ public final class Hooks extends XposedModule {
                     "com.android.systemui.statusbar.notification.collection.NotificationEntry",false,loader);
             Class<?> statsClass=Class.forName(
                     "com.android.systemui.statusbar.notification.collection.notifcollection.DismissedByUserStats",false,loader);
+            Class<?> itemClass=Class.forName(
+                    "com.android.systemui.statusbar.notification.collection.EntryWithDismissStats",false,loader);
             Class<?> visibilityClass=Class.forName(
                     "com.android.internal.statusbar.NotificationVisibility",false,loader);
-            Method dismiss=collection.getDeclaredMethod("dismissNotification",entryClass,statsClass);
+            Method dismiss=collection.getDeclaredMethod("dismissNotifications",java.util.List.class);
             Method clearable=entryClass.getDeclaredMethod("isClearable");
             Method visibility=visibilityClass.getDeclaredMethod("obtain",
                     String.class,int.class,int.class,boolean.class);
             Constructor<?> stats=statsClass.getDeclaredConstructor(int.class,int.class,visibilityClass);
+            Constructor<?> itemConstructor=itemClass.getDeclaredConstructor(
+                    entryClass,statsClass,String.class,int.class);
             dismiss.setAccessible(true);clearable.setAccessible(true);
-            visibility.setAccessible(true);stats.setAccessible(true);
+            visibility.setAccessible(true);stats.setAccessible(true);itemConstructor.setAccessible(true);
             for(Method method:collection.getDeclaredMethods()){
                 if(!method.getName().equals("dismissAllNotifications")
                         ||method.getReturnType()!=void.class
@@ -149,17 +153,20 @@ public final class Hooks extends XposedModule {
                                 }
                             }catch(Throwable error){Log.w(TAG,"clear-all entry unavailable",error);}
                             if(!hasPinned)return chain.proceed();
-                            int userId=(Integer)chain.getArg(0);
+                            java.util.List<Object> toDismiss=new ArrayList<>();
                             for(Object entry:snapshot)try{
                                 StatusBarNotification sbn=sbnOfEntry(entry);
-                                if(sbn==null || userId!=-1 && sbn.getUserId()!=userId
-                                        || matches(sbn) || !Boolean.TRUE.equals(clearable.invoke(entry))
+                                // The collection also contains visible work-profile and
+                                // Secure Folder entries, whose userId differs from the owner.
+                                if(sbn==null || matches(sbn) || !Boolean.TRUE.equals(clearable.invoke(entry))
                                         || protectedGroups.contains(sbn.getGroupKey()))continue;
                                 Object shown=visibility.invoke(null,sbn.getKey(),0,snapshot.size(),true);
-                                // Shade dismissal, neutral sentiment; SystemUI performs the
-                                // ordinary per-notification Binder cancellation and animations.
-                                dismiss.invoke(owner,entry,stats.newInstance(3,0,shown));
+                                Object dismissal=stats.newInstance(3,0,shown);
+                                toDismiss.add(itemConstructor.newInstance(
+                                        entry,dismissal,sbn.getKey(),entry.hashCode()));
                             }catch(Throwable error){Log.w(TAG,"clear-all item skipped",error);}
+                            if(!toDismiss.isEmpty())try{dismiss.invoke(owner,toDismiss);}
+                            catch(Throwable error){Log.w(TAG,"clear-all batch failed",error);}
                             return null;
                         });
             }

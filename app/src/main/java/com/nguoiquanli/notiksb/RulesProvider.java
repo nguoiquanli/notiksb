@@ -59,6 +59,7 @@ public final class RulesProvider extends ContentProvider {
             }
             long next = prefs.getLong("systemui_generation", 0) + 1;
             if (!prefs.edit().putLong("systemui_generation", next)
+                    .putString("restart_baseline",StatusConfig.restartSignature(getContext()))
                     .putLong("systemui_started_at",System.currentTimeMillis()).commit())
                 throw new IllegalStateException("Cannot record System UI start");
         }

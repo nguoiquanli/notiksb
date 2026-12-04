@@ -302,6 +302,7 @@ final class ProgressHooks {
         int barHeight=32;
         private View statusBarHost;
         private boolean systemStatusBarVisible=true;
+        private boolean wasImmersiveHidden;
         private final boolean accessibilityOwner;
         private final boolean lockOnly;
         ProgressView(Context context,boolean accessibilityOwner){this(context,accessibilityOwner,false);}
@@ -313,19 +314,27 @@ final class ProgressHooks {
             config=StatusConfig.read(getContext());Map<String,String> next=read(getContext());
             handler.removeCallbacks(tick);
             state=next;
+            boolean immersiveHidden=statusBarHost!=null
+                    && StatusConfig.bool(config,"progress_hide_fullscreen")
+                    && !systemStatusBarVisible;
             if(eligible(next)){
-                if(getVisibility()!=VISIBLE){
+                if(wasImmersiveHidden){
+                    animate().cancel();setVisibility(VISIBLE);setAlpha(1f);
+                }else if(getVisibility()!=VISIBLE){
                     animate().cancel();setAlpha(0f);setVisibility(VISIBLE);
                     animate().alpha(1f).setDuration(220).start();
                 }else if(getAlpha()<1f){
                     animate().cancel();animate().alpha(1f).setDuration(220).start();
                 }
                 invalidate();handler.postDelayed(tick,1000);
+            }else if(immersiveHidden){
+                animate().cancel();setAlpha(0f);setVisibility(INVISIBLE);
             }else if(getVisibility()==VISIBLE){
                 animate().cancel();animate().alpha(0f).setDuration(420).withEndAction(()->{
                     if(!eligible(state))setVisibility(INVISIBLE);
                 }).start();
             }
+            wasImmersiveHidden=immersiveHidden;
             // An immersive app can hide the bar without changing notification
             // state. Keep observing until the bar becomes visible again.
             if(statusBarHost!=null && StatusConfig.bool(config,"progress_hide_fullscreen")
@@ -437,7 +446,9 @@ final class ProgressHooks {
             float vertical=decimal(config,"progress_circle_y",0f);
             if(!Float.isFinite(vertical))vertical=0f;
             vertical=Math.max(-100f,Math.min(100f,vertical));
-            float y=barHeight/2f-dp(3)+0.6f*getResources().getDisplayMetrics().density
+            // Keep the punch-hole center at its native position when the user
+            // changes the double status bar height. Only the linear style follows it.
+            float y=dp(32)/2f-dp(3)+0.6f*getResources().getDisplayMetrics().density
                     +vertical*getResources().getDisplayMetrics().density;
             float radius=size/2f;
             RectF ring=new RectF(x-radius+thick/2,y-radius+thick/2,
