@@ -295,8 +295,9 @@ final class StatusBarHooks {
         final int direction=StatusConfig.bool(config,StatusConfig.LEFT_REVERSE)?-1:1;
         allowOverflow(clock,bar);allowOverflow(iconGroup,bar);
         boolean populated=hasVisibleNotificationIcon(iconGroup);
-        float clockTarget=leftRowTranslation(bar,clock,
-                (populated?-direction*offset:dp(bar.getContext(),3))-bottomInset);
+        float clockTarget=populated
+                ?leftRowTranslation(bar,clock,-direction*offset-bottomInset)
+                :leftRowTranslation(bar,clock,-bottomInset,clockLineCenter(clock));
         clock.setTranslationY(clockTarget);
         iconGroup.setTranslationY(leftRowTranslation(bar,iconGroup,direction*offset-bottomInset));
         nativeLeftOwners.put(iconGroup,new View[]{bar,clock});
@@ -312,8 +313,9 @@ final class StatusBarHooks {
                     return true;
                 }
                 boolean hasIcons=hasVisibleNotificationIcon(iconGroup);
-                float target=leftRowTranslation(bar,clock,
-                        (hasIcons?-direction*offset:dp(bar.getContext(),3))-bottomInset);
+                float target=hasIcons
+                        ?leftRowTranslation(bar,clock,-direction*offset-bottomInset)
+                        :leftRowTranslation(bar,clock,-bottomInset,clockLineCenter(clock));
                 if(Math.abs(clock.getTranslationY()-target)>0.5f)
                     clock.setTranslationY(target);
                 float iconTarget=leftRowTranslation(bar,iconGroup,direction*offset-bottomInset);
@@ -369,7 +371,17 @@ final class StatusBarHooks {
         return false;
     }
     private static float leftRowTranslation(View bar,View child,float desiredOffset){
-        float nativeCenter=child.getHeight()/2f;
+        return leftRowTranslation(bar,child,desiredOffset,child.getHeight()/2f);
+    }
+    private static float clockLineCenter(TextView clock){
+        if(clock.getLayout()==null || clock.getLayout().getLineCount()==0)
+            return clock.getHeight()/2f;
+        android.graphics.Rect bounds=new android.graphics.Rect();
+        clock.getLineBounds(0,bounds);
+        return (bounds.top+bounds.bottom)/2f;
+    }
+    private static float leftRowTranslation(View bar,View child,float desiredOffset,float localCenter){
+        float nativeCenter=localCenter;
         for(View current=child;current!=bar;){
             android.view.ViewParent parent=current.getParent();
             if(!(parent instanceof View))return child.getTranslationY();
@@ -967,13 +979,15 @@ final class StatusBarHooks {
             if(isBattery && gapNeeded){if(down)lower+=batteryGap;else upper+=batteryGap;}
             int x=down?lower:upper;
             float shift=x-origin-bounds[0]+(isBattery?width-nativeWidth:0);
-            float y=(oneRow?0:(down?1:-1)*direction*row)-bottomInset(bar);
+            float y=oneRow?leftRowTranslation(bar,item,-bottomInset(bar))
+                    :(down?1:-1)*direction*row-bottomInset(bar);
             if(item.getTranslationX()!=shift)item.setTranslationX(shift);
             if(item.getTranslationY()!=y)item.setTranslationY(y);
             if(down)lower+=width;else upper+=width;
         }
         if(batteryItem==null && battery.getVisibility()==View.VISIBLE){
-            float y=(oneRow?0:(batteryDown?1:-1)*direction*row)-bottomInset(bar);
+            float y=oneRow?leftRowTranslation(bar,battery,-bottomInset(bar))
+                    :(batteryDown?1:-1)*direction*row-bottomInset(bar);
             if(battery.getTranslationY()!=y)battery.setTranslationY(y);
         }
     }
