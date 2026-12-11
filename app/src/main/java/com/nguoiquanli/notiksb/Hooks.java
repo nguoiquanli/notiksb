@@ -55,9 +55,10 @@ public final class Hooks extends XposedModule {
         if ("com.android.systemui".equals(pkg) && installed.compareAndSet(false, true))
             { installSystemUi(param.getClassLoader());
               StatusBarHeightHooks.install(this,param.getClassLoader(),true,()->context);
-              new StatusBarHooks(this).install(param.getClassLoader());
+              StatusBarHooks statusBar = new StatusBarHooks(this);
+              statusBar.install(param.getClassLoader());
               new ProgressHooks(this).install(param.getClassLoader());
-              new NetworkSpeedHooks(this).install(param.getClassLoader()); }
+              new NetworkSpeedHooks(this,statusBar).install(param.getClassLoader()); }
     }
 
     private void installSystemUi(ClassLoader loader) {
