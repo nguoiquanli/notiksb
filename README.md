@@ -14,7 +14,7 @@ Customize notifications and the status bar on Samsung One UI with LSPosed.
 | 📶 Dual status bar | Arrange icons in two rows and customize the clock, date, indicators, and battery. |
 | ⚡ Network speed | Display upload and download speeds with adjustable units, layout, and text. |
 | 👆 Gestures | Swipe to adjust brightness; double-tap to turn off the screen. |
-| 🔄 Progress bar | Show downloads, supported media, and timers as a bar or circle. Works without LSPosed via an overlay. |
+| 🔄 Progress bar | Show downloads, supported media, and timers as a bar or circle. Also works without LSPosed via an overlay. |
 | 💾 Backup and restore | Export and restore settings and notification rules. |
 
 ## Compatibility
