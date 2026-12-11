@@ -91,6 +91,21 @@ jobs:
           LSPOSED_REPO_SYNC: ${{ secrets.LSPOSED_REPO_SYNC }}
         run: |
           : "${LSPOSED_REPO_SYNC:?Set LSPOSED_REPO_SYNC with write access to Xposed-Modules-Repo/cv.nguoiquanli.notiksb}"
+      - name: Initialize empty LSPosed repository
+        env:
+          GH_TOKEN: ${{ secrets.LSPOSED_REPO_SYNC }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          target=Xposed-Modules-Repo/cv.nguoiquanli.notiksb
+          gh api "repos/$target" >/dev/null
+          if ! gh api "repos/$target/git/ref/heads/main" >/dev/null 2>&1; then
+            echo "LSPosed main branch is missing; initializing the empty repository."
+            content=$(printf '# Notik SB\n' | base64 -w 0)
+            gh api --method PUT "repos/$target/contents/README.md" \
+              -f message='Initialize LSPosed repository' -f content="$content" >/dev/null
+            gh api "repos/$target/git/ref/heads/main" >/dev/null
+          fi
       - name: Check out LSPosed repository
         uses: actions/checkout@v4
         with:
