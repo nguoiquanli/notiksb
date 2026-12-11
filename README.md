@@ -11,11 +11,11 @@ Customize notifications and the status bar on Samsung One UI with LSPosed.
 | | What you can do |
 | --- | --- |
 | 📌 Notifications | Pin or automatically expand selected notifications. |
-| 📶 Status bar | Arrange icons in two rows and customize the clock, date, indicators, and battery. |
+| 📶 Dual status bar | Arrange icons in two rows and customize the clock, date, indicators, and battery. |
 | ⚡ Network speed | Display upload and download speeds with adjustable units, layout, and text. |
 | 👆 Gestures | Swipe to adjust brightness; double-tap to turn off the screen. |
-| 🔄 Progress | Show downloads, supported media, and timers as a bar or circle. |
-| 💾 Settings | Export and restore settings and notification rules. |
+| 🔄 Progress bar | Show downloads, supported media, and timers as a bar or circle. Works without LSPosed via an overlay. |
+| 💾 Backup and restore | Export and restore settings and notification rules. |
 
 ## Compatibility
 
@@ -33,7 +33,7 @@ SystemUI internals can vary by device and firmware.
 2. Enable the module in LSPosed and select `com.android.systemui` as its scope.
 3. Grant notification access and restart SystemUI when prompted.
 
-Without LSPosed, the app can display progress through an overlay. This may require **Display over other apps** permission. An optional Accessibility service supports the lock-screen overlay.
+The progress overlay may require **Display over other apps** permission. An optional Accessibility service supports the lock-screen overlay.
 
 ## Build from source
 
