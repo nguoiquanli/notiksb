@@ -63,7 +63,8 @@ final class NetworkSpeedHooks {
                 }
             // Samsung variants often dispatch state changes but omit the AOSP
             // expansion callback. CLOSED=0, OPENING=1, OPEN=2.
-            for(Method method:shade.getDeclaredMethods())if(method.getName().equals("updateState")
+            for(Method method:shade.getDeclaredMethods())if((method.getName().equals("updateState")
+                    || method.getName().equals("updateStateInternal"))
                     && method.getParameterTypes().length==1
                     && method.getParameterTypes()[0]==int.class){
                 module.hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain->{
