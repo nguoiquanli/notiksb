@@ -106,6 +106,8 @@ jobs:
               -f message='Initialize LSPosed repository' -f content="$content" >/dev/null
             gh api "repos/$target/git/ref/heads/main" >/dev/null
           fi
+      - name: Restore Git default for the LSPosed SHA-1 repository
+        run: git config --global --unset init.defaultObjectFormat
       - name: Check out LSPosed repository
         uses: actions/checkout@v4
         with:
