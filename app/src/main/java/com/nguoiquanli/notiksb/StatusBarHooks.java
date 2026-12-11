@@ -791,6 +791,22 @@ final class StatusBarHooks {
         }
         return nativeBattery;
     }
+    // Return the painted edge, since the resized Samsung battery is drawn in
+    // the bar overlay and can extend left of its original BatteryMeterView.
+    float batteryLeft(View bar) {
+        View battery=findBattery(bar);
+        if(battery==null || !battery.isAttachedToWindow()
+                || battery.getVisibility()!=View.VISIBLE || battery.getWidth()<=0)
+            return Float.MAX_VALUE;
+        SamsungBatteryArtwork artwork=batteryArtworks.get(battery);
+        if(artwork!=null && battery.getAlpha()<=0.01f && !artwork.getBounds().isEmpty())
+            return artwork.getBounds().left;
+        if(battery.getAlpha()<=0.01f)return Float.MAX_VALUE;
+        int[] batteryPosition=new int[2],barPosition=new int[2];
+        battery.getLocationOnScreen(batteryPosition);
+        bar.getLocationOnScreen(barPosition);
+        return batteryPosition[0]-barPosition[0];
+    }
     private boolean layoutNestedRight(View bar, View icons, View battery) {
         try {
             int row=dp(bar.getContext(),8+StatusConfig.number(config,StatusConfig.ROW_GAP,0,0,16)/2);
