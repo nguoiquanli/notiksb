@@ -29,9 +29,12 @@ final class NetworkSpeedHooks {
     private final WeakHashMap<View,SpeedView> installed=new WeakHashMap<>();
     private final Handler main=new Handler(Looper.getMainLooper());
     private final XposedModule module;
+    private final StatusBarHooks statusBar;
     private boolean shadeOpen;
     private boolean panelExpanded,qsExpanded,stateExpanded,windowExpanded;
-    NetworkSpeedHooks(XposedModule module){this.module=module;}
+    NetworkSpeedHooks(XposedModule module,StatusBarHooks statusBar){
+        this.module=module;this.statusBar=statusBar;
+    }
     void install(ClassLoader loader){
         try {
             Class<?> shade=Class.forName("com.android.systemui.shade.ShadeExpansionStateManager",false,loader);
@@ -98,7 +101,7 @@ final class NetworkSpeedHooks {
     private void updateShade(){setShade(panelExpanded||qsExpanded||stateExpanded||windowExpanded);}
     private void initialize(View bar){
         if(!(bar instanceof ViewGroup)||!bar.isAttachedToWindow()||installed.containsKey(bar))return;
-        SpeedView speed=new SpeedView(bar);installed.put(bar,speed);speed.setShadeHidden(shadeOpen);
+        SpeedView speed=new SpeedView(bar,statusBar);installed.put(bar,speed);speed.setShadeHidden(shadeOpen);
         ((ViewGroup)bar).getOverlay().add(speed);
         Runnable resize=()->{speed.layout(0,0,bar.getWidth(),bar.getHeight());speed.invalidate();};
         bar.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or_,ob)->resize.run());resize.run();
@@ -119,13 +122,15 @@ final class NetworkSpeedHooks {
     }
     private static final class SpeedView extends View {
         private final View bar;
+        private final StatusBarHooks statusBar;
         private final Paint text=new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Handler main=new Handler(Looper.getMainLooper());
         private Map<String,String> config=new HashMap<>();
         private boolean shadeHidden,shownRequested;private int lastColor=Color.WHITE;
         private long lastAt,rx,tx;private double down,up;
         private final Runnable update=new Runnable(){public void run(){sample();invalidate();schedule();}};
-        SpeedView(View bar){super(bar.getContext());this.bar=bar;
+        SpeedView(View bar,StatusBarHooks statusBar){super(bar.getContext());
+            this.bar=bar;this.statusBar=statusBar;
             setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             setVisibility(INVISIBLE);setAlpha(0f);}
         void setShadeHidden(boolean hidden){shadeHidden=hidden;reload();}
@@ -217,11 +222,12 @@ final class NetworkSpeedHooks {
             }return null;
         }
         private float leftEdge(View node){
-            if(node.getVisibility()!=VISIBLE || node.getWidth()==0)return Float.MAX_VALUE;
+            if(node.getVisibility()!=VISIBLE || node.getAlpha()<=0.01f
+                    || node.getWidth()==0)return Float.MAX_VALUE;
             if(node instanceof ViewGroup && ((ViewGroup)node).getChildCount()>0){
                 float min=Float.MAX_VALUE;for(int i=0;i<((ViewGroup)node).getChildCount();i++)
                     min=Math.min(min,leftEdge(((ViewGroup)node).getChildAt(i)));
-                if(min!=Float.MAX_VALUE)return min;
+                return min;
             }
             int[] a=new int[2],b=new int[2];node.getLocationOnScreen(a);bar.getLocationOnScreen(b);
             return a[0]-b[0];
@@ -251,6 +257,9 @@ final class NetworkSpeedHooks {
             TextView clock=clock(bar);text.setColor(clock==null?Color.WHITE:clock.getCurrentTextColor());
             View icons=bar instanceof ViewGroup?iconOwner(bar):null;
             float anchor=icons==null?getWidth()-dp(72):leftEdge(icons);
+            // The battery may be a sibling of status_icons, or its replacement
+            // artwork may be wider than the invisible native battery view.
+            anchor=Math.min(anchor,statusBar.batteryLeft(bar));
             if(anchor==Float.MAX_VALUE)anchor=getWidth()-dp(72);
             float padding=StatusConfig.number(config,"network_padding",8,-8,32);
             anchor=Math.max(dp(72),anchor-dp(padding));
