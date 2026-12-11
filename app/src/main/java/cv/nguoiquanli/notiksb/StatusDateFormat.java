@@ -1,4 +1,4 @@
-package com.nguoiquanli.notiksb;
+package cv.nguoiquanli.notiksb;
 
 import java.text.DateFormatSymbols;
 import java.text.SimpleDateFormat;

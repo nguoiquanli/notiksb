@@ -1,4 +1,4 @@
-package com.nguoiquanli.notiksb;
+package cv.nguoiquanli.notiksb;
 
 import android.content.Context;
 import android.database.ContentObserver;
@@ -105,10 +105,13 @@ final class NetworkSpeedHooks {
         SpeedView speed=new SpeedView(bar,statusBar);installed.put(bar,speed);speed.setShadeHidden(shadeOpen);
         ((ViewGroup)bar).getOverlay().add(speed);
         Runnable resize=()->{speed.layout(0,0,bar.getWidth(),bar.getHeight());speed.invalidate();};
-        bar.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or_,ob)->resize.run());resize.run();
-        bar.getViewTreeObserver().addOnPreDrawListener(()->{
+        View.OnLayoutChangeListener layout=(v,l,t,r,b,ol,ot,or_,ob)->resize.run();
+        bar.addOnLayoutChangeListener(layout);resize.run();
+        android.view.ViewTreeObserver tree=bar.getViewTreeObserver();
+        android.view.ViewTreeObserver.OnPreDrawListener preDraw=()->{
             if(bar.isAttachedToWindow())speed.syncAppearance();return true;
-        });
+        };
+        tree.addOnPreDrawListener(preDraw);
         ContentObserver observer=new ContentObserver(main){
             @Override public void onChange(boolean selfChange){speed.reload();}
         };
@@ -116,6 +119,10 @@ final class NetworkSpeedHooks {
         bar.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener(){
             public void onViewAttachedToWindow(View v){speed.reload();}
             public void onViewDetachedFromWindow(View v){
+                bar.removeOnLayoutChangeListener(layout);
+                if(tree.isAlive())tree.removeOnPreDrawListener(preDraw);
+                else if(bar.getViewTreeObserver().isAlive())bar.getViewTreeObserver().removeOnPreDrawListener(preDraw);
+                bar.removeOnAttachStateChangeListener(this);
                 speed.stop();bar.getContext().getContentResolver().unregisterContentObserver(observer);
                 ((ViewGroup)bar).getOverlay().remove(speed);installed.remove(bar);
             }

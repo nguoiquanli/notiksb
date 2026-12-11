@@ -1,4 +1,4 @@
-package com.nguoiquanli.notiksb;
+package cv.nguoiquanli.notiksb;
 
 import android.content.Context;
 import android.database.Cursor;
@@ -6,7 +6,7 @@ import java.util.HashSet;
 import java.util.Set;
 
 final class RuleStore {
-    static final String AUTHORITY = "com.nguoiquanli.notiksb.rules";
+    static final String AUTHORITY = "cv.nguoiquanli.notiksb.rules";
     static final android.net.Uri URI = android.net.Uri.parse("content://" + AUTHORITY + "/selected");
     static final android.net.Uri EXPAND_URI = android.net.Uri.parse("content://" + AUTHORITY + "/expanded");
     static final android.net.Uri STATUS_URI = android.net.Uri.parse("content://" + AUTHORITY + "/systemui-started");

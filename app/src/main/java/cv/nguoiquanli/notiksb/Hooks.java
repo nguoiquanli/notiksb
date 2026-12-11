@@ -1,4 +1,4 @@
-package com.nguoiquanli.notiksb;
+package cv.nguoiquanli.notiksb;
 
 import android.app.Application;
 import android.content.Context;

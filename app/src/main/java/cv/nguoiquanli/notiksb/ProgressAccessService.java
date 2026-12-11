@@ -1,4 +1,4 @@
-package com.nguoiquanli.notiksb;
+package cv.nguoiquanli.notiksb;
 
 import android.accessibilityservice.AccessibilityService;
 import android.content.ComponentName;

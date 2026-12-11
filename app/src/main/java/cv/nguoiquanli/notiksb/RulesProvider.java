@@ -1,4 +1,4 @@
-package com.nguoiquanli.notiksb;
+package cv.nguoiquanli.notiksb;
 
 import android.content.ContentProvider;
 import android.content.ContentValues;

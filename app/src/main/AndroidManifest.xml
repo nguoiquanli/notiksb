@@ -23,7 +23,7 @@
             <meta-data android:name="android.accessibilityservice"
                 android:resource="@xml/notik_progress_accessibility" />
         </service>
-        <provider android:name=".RulesProvider" android:authorities="com.nguoiquanli.notiksb.rules"
+        <provider android:name=".RulesProvider" android:authorities="cv.nguoiquanli.notiksb.rules"
             android:exported="true" android:directBootAware="true" />
     </application>
 </manifest>

@@ -1,4 +1,4 @@
-package com.nguoiquanli.notiksb;
+package cv.nguoiquanli.notiksb;
 
 import android.app.Activity;
 import androidx.appcompat.app.AppCompatDelegate;

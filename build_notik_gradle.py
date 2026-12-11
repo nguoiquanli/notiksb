@@ -14,7 +14,7 @@ from keystore_utils import preflight_keystore
 
 GRADLE_VERSION = "8.13"
 GRADLE_SHA256 = "20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78"
-ENTRY = "com.nguoiquanli.notiksb.Hooks"
+ENTRY = "cv.nguoiquanli.notiksb.Hooks"
 FIXED_VERSION_CODE = 2147483647
 
 

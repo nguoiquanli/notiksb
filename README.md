@@ -1,4 +1,10 @@
-# Notik SB
+# ✨ Notik SB
+
+![Android](https://img.shields.io/badge/Android-14%2B-3DDC84?logo=android&logoColor=white) ![LSPosed](https://img.shields.io/badge/LSPosed-API%20102-blue)
+
+[📦 Download](https://github.com/nguoiquanli/notiksb/releases/latest) · [🧩 LSPosed listing](https://github.com/Xposed-Modules-Repo/cv.nguoiquanli.notiksb)
+
+> **Upgrade from 2.0:** export your settings first. Version 2.1 uses `cv.nguoiquanli.notiksb`, so Android installs it as a separate app. Import your backup, enable the new module in LSPosed, disable the old module, and restart SystemUI.
 
 Notik SB is an LSPosed module for notifications, the status bar, and progress indicators on Samsung One UI.
 
@@ -47,7 +53,7 @@ The Gradle output is **unsigned**. Sign it with your own release keystore using 
 
 ### GitHub Actions release
 
-Start [Build and release APK](.github/workflows/release.yml) manually through **Actions → Build and release APK → Run workflow**, or push a commit whose message contains `[release]`. Before running it, add these four GitHub Actions repository secrets under **Settings → Secrets and variables → Actions**:
+Start [Build and release APK](.github/workflows/release.yml) manually through **Actions → Build and release APK → Run workflow**, or push to `main`. Before running it, add these four GitHub Actions repository secrets under **Settings → Secrets and variables → Actions**:
 
 | Secret | Value |
 | --- | --- |
@@ -68,3 +74,9 @@ Notik SB has no internet permission and does not upload notification contents. `
 
 Created by [nguoiquanli](https://github.com/nguoiquanli/).
 The source code for Notik SB is available under the GPL-3.0 License.
+
+## 🔄 LSPosed publishing
+
+Every push to `main` builds and signs the APK, publishes the source release, mirrors source to `Xposed-Modules-Repo/cv.nguoiquanli.notiksb`, and publishes the same signed APK there. The target repository retains its own `.github` directory and `SUMMARY`.
+
+Set the source repository Actions secret `LSPOSED_REPO_SYNC` to a token with write access to the LSPosed repository, alongside the four signing secrets above. The token used by another repository is not automatically available here.

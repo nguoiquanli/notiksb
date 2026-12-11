@@ -1,14 +1,14 @@
 plugins { id 'com.android.application' }
 
 android {
-    namespace 'com.nguoiquanli.notiksb'
+    namespace 'cv.nguoiquanli.notiksb'
     compileSdk 35
     defaultConfig {
-        applicationId 'com.nguoiquanli.notiksb'
+        applicationId 'cv.nguoiquanli.notiksb'
         minSdk 34
         targetSdk 35
         versionCode 2147483647
-        versionName '2.0.0'
+        versionName '2.1.0'
     }
     buildTypes {
         release {

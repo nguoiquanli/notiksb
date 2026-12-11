@@ -1,4 +1,4 @@
-package com.nguoiquanli.notiksb;
+package cv.nguoiquanli.notiksb;
 
 import android.service.notification.StatusBarNotification;
 import java.util.Objects;
