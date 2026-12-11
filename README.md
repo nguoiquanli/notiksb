@@ -2,7 +2,20 @@
 
 Notik SB is an LSPosed module for notifications, the status bar, and progress indicators on Samsung One UI.
 
-> The SystemUI layout and AOD integrations depend on internal One UI views. They are intended for the author's Android 16 / One UI 8 configuration; other versions and devices may need adaptation.
+> The SystemUI layout and AOD integrations depend on internal One UI views. The author's Android 16 / One UI 8 setup is the reference configuration. Other builds need device testing.
+
+## One UI compatibility
+
+The checks below compare the supplied Samsung SystemUI APKs for Android 13–16 against the module's hook classes and method signatures. An APK match indicates a plausible integration point, not a successful device test; Samsung can vary layouts across models and patches.
+
+| One UI / Android | Status | Findings |
+| --- | --- | --- |
+| One UI 5.x / Android 13 | Cannot install | The module requires Android 14 (`minSdk 34`). The supplied Android 13 APK has the classic status bar and battery classes, but those hooks cannot be used by this APK. |
+| One UI 6.x / Android 14 | Candidate; test on device | The status bar, indicator garden, notification collection, and legacy Samsung battery drawable are present. The module now hooks this version's status bar window class and shade state method. Battery artwork and notification behavior remain unverified on a device. |
+| One UI 7.x / Android 15 | Candidate; test on device | Core hooks and Samsung battery artwork fields are present. The status bar notification icons also have a view model that the module handles. Layout and AOD behavior remain unverified on a device. |
+| One UI 8.x / Android 16 | Reference setup | Core hooks, Samsung battery artwork fields, and Compose-aware battery handling match the supplied APK. The shade state and status bar window hooks are updated to the methods found there. Other devices and firmware revisions remain unverified. |
+
+Check status bar rows, battery resizing, network speed while opening the shade, notification pinning, and AOD progress on the target phone before treating a candidate version as supported.
 
 ## Features
 
