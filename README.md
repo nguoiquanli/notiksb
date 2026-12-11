@@ -1,46 +1,46 @@
 # ✨ Notik SB
 
-Tùy biến thanh trạng thái và thông báo trên Samsung One UI bằng LSPosed.
+Customize notifications and the status bar on Samsung One UI with LSPosed.
 
-![Android](https://img.shields.io/badge/Android-14%2B-3DDC84?logo=android&logoColor=white) ![LSPosed](https://img.shields.io/badge/LSPosed-API%20102-blue)
+![Android 14+](https://img.shields.io/badge/Android-14%2B-3DDC84?logo=android&logoColor=white) ![LSPosed API 102](https://img.shields.io/badge/LSPosed-API%20102-blue)
 
-[⬇️ Tải APK](https://github.com/nguoiquanli/notiksb/releases/latest) · [🧩 Kho LSPosed](https://github.com/Xposed-Modules-Repo/cv.nguoiquanli.notiksb)
+[⬇️ Download APK](https://github.com/nguoiquanli/notiksb/releases/latest) · [🧩 LSPosed repository](https://github.com/Xposed-Modules-Repo/cv.nguoiquanli.notiksb)
 
-## Khả năng
+## Features
 
-| | Tính năng |
+| | What you can do |
 | --- | --- |
-| 📌 Thông báo | Ghim hoặc tự mở rộng thông báo đã chọn. |
-| 📶 Thanh trạng thái | Chia hai hàng, tùy chỉnh đồng hồ, ngày, biểu tượng và pin. |
-| ⚡ Tốc độ mạng | Hiện tải lên và tải xuống; chỉnh đơn vị, bố cục, cỡ chữ. |
-| 👆 Cử chỉ | Vuốt chỉnh độ sáng; chạm hai lần để tắt màn hình. |
-| 🔄 Tiến trình | Thanh hoặc vòng tròn cho tải xuống, nhạc và bộ hẹn giờ được hỗ trợ. |
-| 💾 Cấu hình | Sao lưu và khôi phục thiết lập cùng quy tắc thông báo. |
+| 📌 Notifications | Pin or automatically expand selected notifications. |
+| 📶 Status bar | Arrange icons in two rows and customize the clock, date, indicators, and battery. |
+| ⚡ Network speed | Display upload and download speeds with adjustable units, layout, and text. |
+| 👆 Gestures | Swipe to adjust brightness; double-tap to turn off the screen. |
+| 🔄 Progress | Show downloads, supported media, and timers as a bar or circle. |
+| 💾 Settings | Export and restore settings and notification rules. |
 
-## Tương thích
+## Compatibility
 
-| One UI | Android | Đánh giá |
+| One UI | Android | Status |
 | --- | --- | --- |
-| 6.x | 14 | Có thể dùng; cần thử trên thiết bị. |
-| 7.x | 15 | Có thể dùng; cần thử trên thiết bị. |
-| 8.x | 16 | Cấu hình tham chiếu. |
+| 6.x | 14 | Candidate; device testing needed. |
+| 7.x | 15 | Candidate; device testing needed. |
+| 8.x | 16 | Reference configuration. |
 
-Các hook phụ thuộc SystemUI của từng máy và bản firmware.
+SystemUI internals can vary by device and firmware.
 
-## Cài đặt
+## Install
 
-1. Cài [APK đã ký](https://github.com/nguoiquanli/notiksb/releases/latest).
-2. Bật module trong LSPosed và chọn phạm vi `com.android.systemui`.
-3. Cấp quyền truy cập thông báo; khởi động lại SystemUI khi ứng dụng nhắc.
+1. Install the [signed APK](https://github.com/nguoiquanli/notiksb/releases/latest).
+2. Enable the module in LSPosed and select `com.android.systemui` as its scope.
+3. Grant notification access and restart SystemUI when prompted.
 
-Ứng dụng có thể chạy không cần LSPosed để hiển thị tiến trình qua lớp phủ. Tính năng này có thể cần quyền hiển thị trên ứng dụng khác; lớp phủ màn hình khóa cần dịch vụ Trợ năng tùy chọn.
+Without LSPosed, the app can display progress through an overlay. This may require **Display over other apps** permission. An optional Accessibility service supports the lock-screen overlay.
 
-## Phát triển
+## Build from source
 
 ```sh
 gradle :app:assembleRelease
 ```
 
-Bản build cục bộ chưa ký. [Workflow phát hành](.github/workflows/release.yml) ký APK, tạo release và đồng bộ mã nguồn cùng APK sang [repo LSPosed](https://github.com/Xposed-Modules-Repo/cv.nguoiquanli.notiksb). Cần bốn secret ký APK (`KEYSTORE_B64`, `KEYSTORE_PASSWORD`, `KEYSTORE_ALIAS`, `KEYSTORE_ENTRY_PASSWORD`) và `LSPOSED_REPO_SYNC` có quyền ghi repo đích.
+This produces an unsigned APK. Sign it with your own key before installing it.
 
-Mã nguồn theo [GPL-3.0](LICENSE.txt). Tác giả: [nguoiquanli](https://github.com/nguoiquanli).
+Licensed under [GPL-3.0](LICENSE.txt). Created by [nguoiquanli](https://github.com/nguoiquanli).
