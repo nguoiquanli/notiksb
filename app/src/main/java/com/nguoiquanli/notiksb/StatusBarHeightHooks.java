@@ -27,20 +27,27 @@ final class StatusBarHeightHooks {
             }
         } catch(ReflectiveOperationException error) { Log.w(TAG,"SystemBarUtils height unavailable",error); }
         if(!systemUi)return;
-        try {
-            Class<?> controller=Class.forName("com.android.systemui.statusbar.phone.StatusBarWindowController",false,loader);
-            for(Method method:controller.getDeclaredMethods()) {
-                if(method.getName().equals("getBarLayoutParamsForRotation")
-                        && method.getReturnType()==WindowManager.LayoutParams.class) {
+        boolean installed=false;
+        for(String name:new String[]{"com.android.systemui.statusbar.window.StatusBarWindowControllerImpl",
+                "com.android.systemui.statusbar.window.StatusBarWindowController",
+                "com.android.systemui.statusbar.phone.StatusBarWindowController"}) {
+            try {
+                Class<?> controller=Class.forName(name,false,loader);
+                for(Method method:controller.getDeclaredMethods()) {
+                    if(!method.getName().equals("getBarLayoutParamsForRotation")
+                            || method.getReturnType()!=WindowManager.LayoutParams.class)continue;
                     module.hook(method).setExceptionMode(XposedInterface.ExceptionMode.PROTECTIVE).intercept(chain -> {
                         WindowManager.LayoutParams lp=(WindowManager.LayoutParams)chain.proceed();
                         Context c=context.get();
                         if(lp!=null && lp.height>0)lp.height=desired(c,lp.height);
                         return lp;
                     });
+                    installed=true;
                 }
-            }
-        } catch(ReflectiveOperationException error) { Log.w(TAG,"StatusBarWindowController height unavailable",error); }
+                if(installed)break;
+            } catch(ReflectiveOperationException ignored) { }
+        }
+        if(!installed)Log.w(TAG,"StatusBarWindowController height unavailable");
     }
     private static int desired(Context context,int nativeHeight) {
         if(context==null)return nativeHeight;
